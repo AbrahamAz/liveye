@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#070d10" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>LivEye · live 3D cities</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/Widgets/widgets.css" integrity="sha384-ghEeMdcWWzRv/BPeUcX835vcKDGrxvROXisl/Btpv3GeekBUXTSPVcFJpI1Tcrgp" crossorigin="anonymous" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" />
+  <link rel="stylesheet" href="/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/Cesium.js" integrity="sha384-u6lI9nKeZ0sgcSQty6qC4XQHU/ZG7JJ8PfRvtUQTH83OstsiEivIu3F9k012EB3W" crossorigin="anonymous"></script>
+</head>
+<body class="ly-body">
+  <div id="map"></div>
+  <section id="ly" aria-labelledby="ly-title">
+    <div class="ly-kicker">Live 3D cities</div>
+    <h1 id="ly-title">Liv<span>Eye</span></h1>
+    <p class="ly-lead">The city as it moves, right now. Every tram, bus, train and ferry, the ships in the harbour and the aircraft overhead, live over a 3D model of the streets, with the weather, city works and what's happening around them.</p>
+    <p class="ly-sub">Built entirely from open data. Pick a city on the globe.</p>
+    <div class="ly-more">More cities are on the way.</div>
+    <div class="ly-online" id="ly-online" hidden><i></i><span></span> · <a href="/usage">usage</a></div>
+  </section>
+  <div id="ly-hint" aria-hidden="true">Drag to turn the globe</div>
+  <script type="module" src="/landing.js"></script>
+</body>
+</html>

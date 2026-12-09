@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#070d10" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Helsinki Live 3D</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/Widgets/widgets.css" integrity="sha384-ghEeMdcWWzRv/BPeUcX835vcKDGrxvROXisl/Btpv3GeekBUXTSPVcFJpI1Tcrgp" crossorigin="anonymous" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/Cesium.js" integrity="sha384-u6lI9nKeZ0sgcSQty6qC4XQHU/ZG7JJ8PfRvtUQTH83OstsiEivIu3F9k012EB3W" crossorigin="anonymous"></script>
+</head>
+<body>
+  <div id="map"></div>
+  <div id="reticle" aria-hidden="true"><i></i></div>
+
+  <header id="hud-top">
+    <div class="hud-id"><b>HEL</b> live picture <span id="conn" class="dot off" title="Live feed"></span></div>
+    <dl class="hud-read">
+      <div><dt>Reticle</dt><dd id="hud-pos">—</dd></div>
+      <div><dt>Range</dt><dd id="hud-range">—</dd></div>
+      <div><dt>Alt</dt><dd id="hud-alt">—</dd></div>
+      <div><dt>Hdg</dt><dd id="hud-hdg">—</dd></div>
+      <div><dt>UTC</dt><dd id="hud-utc">—</dd></div>
+      <div><dt>Helsinki</dt><dd id="hud-local">—</dd></div>
+      <div><dt>Status</dt><dd id="hud-feeds">—</dd></div>
+      <div id="hud-online-box" hidden><dt>Online</dt><dd id="hud-online">—</dd></div>
+      <div><dt>Alerts</dt><dd><button id="hud-alerts-btn" class="hud-alerts" title="Show incidents"><span id="hud-alerts">—</span></button></dd></div>
+    </dl>
+    <button id="hud-ask" class="btn" title="Ask questions about the city, answered from the data">Ask Helsinki</button>
+    <button id="hud-tm" class="btn" title="Replay any recorded moment">Time machine</button>
+    <button id="hud-home" class="btn" title="Back to the overview of Helsinki">Overview</button>
+    <div id="hud-modes" role="group" aria-label="Vision mode">
+      <button data-mode="real" title="Aerial photos, textured buildings, real sun, sky and weather">Real</button><button data-mode="std">Day</button><button data-mode="nvg">NVG</button><button data-mode="flir">FLIR</button><button data-mode="crt">CRT</button>
+    </div>
+  </header>
+
+  <aside id="panel">
+    <section id="weather"><div class="muted">Loading weather…</div></section>
+
+    <section>
+      <h2 id="layers-title">Sensors</h2>
+      <ul id="layers"></ul>
+    </section>
+
+    <section id="radio">
+      <h2>Radio</h2>
+      <div class="radio-row">
+        <button id="radio-play" class="btn icon" aria-label="Play radio">▶</button>
+        <select id="radio-station" aria-label="Station"></select>
+      </div>
+      <input id="radio-vol" type="range" min="0" max="1" step="0.05" aria-label="Volume" />
+      <div id="radio-status" class="muted"></div>
+    </section>
+
+    <section id="analysis">
+      <h2>History</h2>
+      <button id="an-toggle" class="btn">Explore history</button>
+    </section>
+
+    <footer>
+      Sources: HSL, HSY, Fintraffic Digitraffic, adsb.fi, adsb.lol, adsbdb, Planespotters.net, CelesTrak, Finnish Heritage Agency, iNaturalist, Yle, Panoramax, Finavia, FMI, Open-Meteo, City of Helsinki (3D, LinkedEvents, Service Map, permits, feedback, parking), Port of Helsinki, Liukasbotti, Radio Browser. <a href="#" id="sources-more">All sources ›</a>
+    </footer>
+  </aside>
+
+
+  <aside id="an-panel" hidden>
+    <header><h1>History <span>explorer</span></h1><button id="an-close" class="btn icon" aria-label="Close history">✕</button></header>
+  <div id="an-controls">
+      <div class="an-row">
+        <label>Day <select id="an-date"></select></label>
+        <label>Bucket <select id="an-bucket"><option value="60">1 h</option><option value="30">30 min</option><option value="15">15 min</option></select></label>
+      </div>
+      <label class="an-full">Metric <select id="an-metric"></select></label>
+      <div class="an-row an-time">
+        <button id="an-play" class="btn icon" aria-label="Play">▶</button>
+        <input id="an-time" type="range" min="0" max="23" value="0" aria-label="Time of day" />
+        <span id="an-clock" class="an-clock"></span>
+      </div>
+      <div id="an-legend"></div>
+      <div id="an-chart"></div>
+      <label class="an-check"><input id="an-bld" type="checkbox" /> Show buildings</label>
+      <div id="an-cell" hidden></div>
+      <div id="an-status" class="muted"></div>
+    </div>
+  </aside>
+
+  <aside id="ask" hidden>
+    <header><h1>Ask <span>Helsinki</span></h1><div><button id="ask-new" class="btn" title="Start a new conversation">New</button> <button id="ask-close" class="btn icon" aria-label="Close">✕</button></div></header>
+    <div id="ask-brief"></div>
+    <div id="ask-log" aria-live="polite"></div>
+    <div id="ask-chips">
+      <button>What's happening in the city right now?</button>
+      <button>Which tram lines were most late today, and where did they lose time?</button>
+      <button>Did the weather affect bus speeds today?</button>
+      <button>How punctual was Helsinki-Vantaa today?</button>
+      <button>Where do buses ask for green lights and not get them?</button>
+    </div>
+    <form id="ask-form"><textarea id="ask-input" rows="2" placeholder="Ask about transit, traffic, flights, ferries, weather…" aria-label="Your question"></textarea><button id="ask-send" class="btn">Ask</button></form>
+    <div class="muted ask-note">Answers come from the recorded and live data, analysed by Claude. Check the steps under each answer.</div>
+  </aside>
+
+  <div id="tm" hidden>
+    <div class="tm-row">
+      <span class="tm-tag">Replay</span>
+      <span id="tm-clock" class="tm-clock">—</span>
+      <button id="tm-back" class="btn icon" title="Back 10 minutes" aria-label="Back 10 minutes">«</button>
+      <button id="tm-play" class="btn icon" aria-label="Pause">❚❚</button>
+      <button id="tm-fwd" class="btn icon" title="Forward 10 minutes" aria-label="Forward 10 minutes">»</button>
+      <div id="tm-speeds" role="group" aria-label="Playback speed"></div>
+      <input id="tm-when" type="datetime-local" aria-label="Jump to a time (Helsinki)" />
+      <button id="tm-live" class="btn">Back to live</button>
+    </div>
+    <input id="tm-range" type="range" min="0" max="1" value="0" aria-label="Recorded history" />
+    <div id="tm-status" class="muted"></div>
+  </div>
+
+  <aside id="info" hidden><div id="info-main"></div><div id="info-extra"></div></aside>
+
+  <div id="cockpit" hidden>
+    <div id="cockpit-hud"></div>
+    <button id="cockpit-exit" class="btn">Exit cockpit view (Esc)</button>
+  </div>
+
+  <aside id="cam" hidden>
+    <header><h3 id="cam-title"></h3><button id="cam-close" class="btn icon" aria-label="Close camera">✕</button></header>
+    <div id="cam-tabs"></div>
+    <div class="cam-frame"><img id="cam-img" alt="Latest road camera photo" /><iframe id="cam-video" title="Live video" hidden
+      allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+    <div id="cam-meta" class="muted"></div>
+    <div id="cam-credit" class="cam-credit"></div>
+  </aside>
+
+  <script type="module" src="app.js"></script>
+  <script type="module" src="layers-ui.js"></script>
+  <script type="module" src="analysis.js"></script>
+  <script type="module" src="pois.js"></script>
+  <script type="module" src="transit.js"></script>
+  <script type="module" src="intel.js"></script>
+  <script type="module" src="city.js"></script>
+  <script type="module" src="places.js"></script>
+  <script type="module" src="urban.js"></script>
+  <script type="module" src="street.js"></script>
+  <script type="module" src="alerts.js"></script>
+  <script type="module" src="ghosts.js"></script>
+  <script type="module" src="replay.js"></script>
+  <script type="module" src="ask.js"></script>
+  <script type="module" src="mobile.js"></script>
+  <script type="module" src="radio.js"></script>
+  <script type="module" src="realism.js"></script>
+  <script type="module" src="hud.js"></script>
+  <script type="module" src="help.js"></script>
+</body>
+</html>

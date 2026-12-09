@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LivEye · usage</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" />
+  <style>
+    :root { --bg: #070f12; --panel: #0c181c; --line: #1d2d33; --text: #e8f4f1; --muted: #8aa1a6; --accent: #5fd3b3; --live: #4fc08d; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 "IBM Plex Mono", monospace; }
+    main { max-width: 1080px; margin: 0 auto; padding: 28px 22px 60px; }
+    header { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+    h1 { font: 700 34px/1 "Barlow Condensed", sans-serif; margin: 0; letter-spacing: 0.5px; }
+    h1 span { color: var(--accent); }
+    h2 { font: 600 15px "Barlow Condensed", sans-serif; letter-spacing: 1.2px; text-transform: uppercase; color: var(--muted); margin: 30px 0 10px; }
+    a { color: var(--accent); }
+    .muted { color: var(--muted); }
+    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 18px; }
+    .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; }
+    .tile b { display: block; font: 700 32px/1.1 "Barlow Condensed", sans-serif; }
+    .tile small { color: var(--muted); }
+    .live::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--live); box-shadow: 0 0 6px var(--live); margin-right: 7px; vertical-align: middle; }
+    .places { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .place { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 3px 11px; }
+    .place.zero { color: var(--muted); }
+    .chart { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px 14px 6px; }
+    svg { display: block; width: 100%; height: 220px; }
+    .tip { position: absolute; pointer-events: none; background: #02090b; border: 1px solid var(--line); border-radius: 5px; padding: 6px 9px; white-space: nowrap; transform: translate(-50%, -110%); }
+    table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+    th, td { padding: 6px 9px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    th:first-child, td:first-child { text-align: left; }
+    th { color: var(--muted); font-weight: 500; position: sticky; top: 0; background: var(--panel); }
+    td.zero { color: #3c4f55; }
+    .wrap { overflow-x: auto; }
+    .note { margin-top: 18px; font-size: 11.5px; }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Liv<span>Eye</span> usage</h1>
+    <a href="/">◂ Globe</a>
+    <span class="muted" id="stamp"></span>
+  </header>
+
+  <div class="tiles">
+    <div class="tile"><small class="live">Online now</small><b id="t-online">—</b><small>people on the site</small></div>
+    <div class="tile"><small>Today</small><b id="t-today">—</b><small>unique visitors</small></div>
+    <div class="tile"><small>Peak today</small><b id="t-peak">—</b><small id="t-peak-at">online at once</small></div>
+    <div class="tile"><small>Last 30 days</small><b id="t-30">—</b><small>visitor-days</small></div>
+    <div class="tile"><small>All time</small><b id="t-all">—</b><small>unique visitors</small></div>
+  </div>
+
+  <h2>Online now, by place</h2>
+  <div class="places" id="places"></div>
+
+  <h2>Unique visitors per day</h2>
+  <div class="chart"><svg id="chart" role="img" aria-label="Unique visitors per day, last 30 days"></svg><div class="tip" id="tip" hidden></div></div>
+
+  <h2>By city, per day <span class="muted" style="text-transform:none;letter-spacing:0">(visitors · page views · peak online)</span></h2>
+  <div class="wrap"><table id="table"></table></div>
+
+  <p class="note muted">One visitor = one browser (an anonymous cookie, stored only as a salted hash; no IP addresses). Online = a city page with its live feed open, or the globe open in the last 45 s; several tabs count once. Days are <span id="tz"></span> local time. Counting started when this was deployed.</p>
+</main>
+<script type="module">
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const fmt = (n) => (n ?? 0).toLocaleString('en-GB');
+  let names = { globe: 'Globe', '*': 'All' };
+
+  async function load() {
+    const d = await (await fetch('/api/usage?days=30')).json();
+    for (const c of d.cities) names[c.id] = c.name;
+    const today = d.days.at(-1) ?? { day: null };
+    $('tz').textContent = d.tz;
+    $('stamp').textContent = `updated ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+    $('t-online').textContent = fmt(d.now.total);
+    $('t-today').textContent = fmt(today['*']?.visitors);
+    $('t-peak').textContent = fmt(today['*']?.peak);
+    $('t-peak-at').textContent = today['*']?.peakAt ? `online at once, at ${new Date(today['*'].peakAt).toLocaleTimeString('en-GB', { timeZone: d.tz, hour: '2-digit', minute: '2-digit' })}` : 'online at once';
+    $('t-30').textContent = fmt(d.days.reduce((n, x) => n + (x['*']?.visitors ?? 0), 0));
+    $('t-all').textContent = fmt(d.allTimeVisitors);
+
+    const order = ['globe', ...d.cities.map((c) => c.id)];
+    $('places').innerHTML = order.map((p) => { const n = d.now.byPlace[p] ?? 0; return `<span class="place${n ? '' : ' zero'}">${esc(names[p])} <b>${n}</b></span>`; }).join('');
+
+    chart(d.days);
+    // table: newest first; a column per place that had any visitor in the period
+    const cols = order.filter((p) => d.days.some((x) => x[p]?.visitors));
+    const cell = (v) => (v ? `<td>${fmt(v.visitors)} · ${fmt(v.views)} · ${fmt(v.peak)}</td>` : '<td class="zero">—</td>');
+    $('table').innerHTML = `<thead><tr><th>Day</th><th>All</th>${cols.map((p) => `<th>${esc(names[p])}</th>`).join('')}</tr></thead>
+      <tbody>${[...d.days].reverse().map((x) => `<tr><td>${esc(x.day)}</td>${cell(x['*'])}${cols.map((p) => cell(x[p])).join('')}</tr>`).join('') || '<tr><td colspan="2" class="muted">No visits recorded yet</td></tr>'}</tbody>`;
+  }
+
+  function chart(days) {
+    const svg = $('chart'), W = svg.clientWidth || 1000, H = 220, padL = 34, padB = 22, padT = 8;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const vals = days.map((x) => x['*']?.visitors ?? 0), max = Math.max(1, ...vals);
+    const step = Math.pow(10, Math.floor(Math.log10(max))), top = Math.ceil(max / step) * step;
+    const y = (v) => H - padB - ((H - padB - padT) * v) / top;
+    const n = Math.max(1, days.length), bw = Math.min(56, (W - padL) / Math.max(n, 7)), gap = Math.min(6, bw * 0.25); // a few days don't make giant bars
+    let g = '';
+    for (const t of [0, top / 2, top]) g += `<line x1="${padL}" x2="${W}" y1="${y(t)}" y2="${y(t)}" stroke="#1d2d33" /><text x="${padL - 6}" y="${y(t) + 4}" fill="#8aa1a6" font-size="10" text-anchor="end">${fmt(t)}</text>`;
+    days.forEach((x, i) => {
+      const v = vals[i], x0 = padL + i * bw + gap / 2, w = Math.max(2, bw - gap), h = Math.max(v ? 2 : 0, H - padB - y(v));
+      const r = Math.min(4, w / 2, h);
+      g += `<path d="M${x0},${H - padB} v${-(h - r)} q0,${-r} ${r},${-r} h${w - 2 * r} q${r},0 ${r},${r} v${h - r} z" fill="#5fd3b3" opacity="${i === n - 1 ? 1 : 0.8}" />`;
+      g += `<rect x="${padL + i * bw}" y="${padT}" width="${bw}" height="${H - padB - padT}" fill="transparent" data-i="${i}" />`;
+      if (n <= 16 || i % Math.ceil(n / 10) === 0 || i === n - 1) g += `<text x="${x0 + w / 2}" y="${H - 6}" fill="#8aa1a6" font-size="10" text-anchor="middle">${esc(x.day.slice(5))}</text>`;
+    });
+    svg.innerHTML = g;
+    const tip = $('tip');
+    for (const r of svg.querySelectorAll('rect[data-i]')) {
+      r.onmouseenter = () => {
+        const x = days[r.dataset.i], a = x['*'] ?? {};
+        tip.innerHTML = `<b>${esc(x.day)}</b><br>${fmt(a.visitors)} visitors · ${fmt(a.views)} views · peak ${fmt(a.peak)} online`;
+        const bx = r.getBoundingClientRect(), cb = svg.parentElement.getBoundingClientRect();
+        tip.style.left = `${bx.left - cb.left + bx.width / 2}px`; tip.style.top = `${y(vals[r.dataset.i]) * (svg.clientHeight / H) + 14}px`;
+        tip.hidden = false;
+      };
+      r.onmouseleave = () => { tip.hidden = true; };
+    }
+  }
+  load();
+  setInterval(load, 20_000);
+  addEventListener('resize', () => load());
+</script>
+</body>
+</html>

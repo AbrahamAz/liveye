@@ -1,0 +1,20 @@
+name: Bug or data problem
+description: Something looks wrong, broke or stopped updating
+labels: [bug]
+body:
+  - type: dropdown
+    id: city
+    attributes:
+      label: City
+      options: [Helsinki, Tallinn, Copenhagen, Stockholm, Oslo, Zurich, Geneva, Basel, Bern, Lausanne, Globe / landing, All]
+    validations: { required: true }
+  - type: input
+    id: layer
+    attributes: { label: Layer or feature, placeholder: "e.g. Trams, Road cameras, Ask Zurich" }
+  - type: textarea
+    id: what
+    attributes: { label: What happened, description: What you saw and what you expected. Screenshots welcome. }
+    validations: { required: true }
+  - type: input
+    id: browser
+    attributes: { label: Browser and device }

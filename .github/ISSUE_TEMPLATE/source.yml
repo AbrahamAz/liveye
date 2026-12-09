@@ -1,0 +1,15 @@
+name: New city or data source
+description: Suggest a city or an open data feed
+labels: [enhancement]
+body:
+  - type: input
+    id: what
+    attributes: { label: City or data, placeholder: "e.g. Gothenburg, or parking occupancy in Oslo" }
+    validations: { required: true }
+  - type: textarea
+    id: source
+    attributes: { label: Source, description: "Link to the API or dataset, its licence, and whether it needs a key." }
+    validations: { required: true }
+  - type: textarea
+    id: why
+    attributes: { label: Anything else }
