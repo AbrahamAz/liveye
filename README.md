@@ -427,4 +427,6 @@ The API is `server/analysis.js` (`/api/analysis/{meta,dates,day,context}`). It r
 
 Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security problems: GitHub's private vulnerability reporting, not a public issue.
 
+Copyright © 2026 Azarox Oy, Helsinki.
+
 LivEye is licensed under the [GNU Affero General Public License v3.0](LICENSE): you may use, change and share it, and if you run a modified version as a network service you must offer its source to its users. The data each source provides keeps its own licence and attribution (see the in-app help).
