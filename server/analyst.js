@@ -22,6 +22,7 @@ import { intel } from './intel.js';
 import { news } from './news.js';
 import { events } from './pois.js';
 import { state } from './sources.js';
+import { floodImpact, floodInfo } from './flood.js';
 import { edgesForSql, graph, neighbors, nodesForSql, path as graphPath, search as graphSearch, stats as graphStats } from './graph.js';
 
 const MODEL = process.env.ANALYST_MODEL ?? 'claude-opus-5-5';
@@ -152,6 +153,13 @@ const tools = createSdkMcpServer({
     tool('graph_path', 'Connection between two stations with the fewest changes (then fewest stops), as legs: which line to ride, from where to where, how many stops. Network only: no timetable, walking or waiting times. Different stops of one station (e.g. a bus stop named after a railway station) are separate nodes: try the nearby variants.',
       { from: z.string().describe('Station id'), to: z.string().describe('Station id') },
       async ({ from, to }) => ({ content: [{ type: 'text', text: JSON.stringify(graphPath(from, to)) }] }), { annotations: { readOnlyHint: true } }),
+    tool('flood_scenario', `What a flood would reach in ${NAME}: either the sea / lakes / rivers raised by rise_m metres above their normal level (connected flooding: water only reaches land it can flow to), or a cloudburst of rain_mm millimetres (Bluespot screening: rain runs downhill and fills hollows, overflowing downstream; no sewers). Returns flooded area, max depth, the stations / stops, lines, places and districts under water (depth > 10 cm), and the live water level now where a gauge exists. Give exactly one of rise_m or rain_mm. Use it for any what-if flood, storm surge, high water, heavy rain or cloudburst question; compare scenarios by calling it more than once.`,
+      { rise_m: z.number().min(0).max(8).optional().describe('Water level above normal, metres (0.1 steps)'), rain_mm: z.number().min(5).max(300).optional().describe('Rainfall in millimetres') },
+      async ({ rise_m, rain_mm }) => {
+        const r = floodImpact(rain_mm != null ? { rain: rain_mm } : { rise: rise_m ?? 1 }, { limit: 30 });
+        const info = floodInfo();
+        return { content: [{ type: 'text', text: JSON.stringify({ ...r, live_water: info.waters, other_gauges: info.gauges }) }] };
+      }, { annotations: { readOnlyHint: true } }),
     tool('live', IS_HELSINKI ? 'Snapshot of the city right now: transit vehicles and delays per mode, active incidents with their evidence, missing departures and HSL notices, late flights at Helsinki-Vantaa, events, local news, weather, lightning.'
       : `Snapshot of ${NAME} right now: transit vehicles per mode, ships, aircraft, weather, lightning.`,
       {}, async () => ({ content: [{ type: 'text', text: JSON.stringify(liveSnapshot()).slice(0, 60_000) }] }),
@@ -193,6 +201,8 @@ Knowledge graph (built ${g.builtAt ?? 'not yet'}; nodes ${JSON.stringify(g.nodes
 ${IS_HELSINKI ? '- Lines and stations come from the full HSL timetable.' : `- Lines and connections are learned from the trips seen running since recording began, so a rarely run line can be missing; say so if a path or line isn't found.${CITY.id === 'tallinn' ? ' Tallinn has stations, places and districts but no line topology yet.' : ''}`}
 - Places come from ${IS_HELSINKI ? 'the City of Helsinki Service Map' : 'OpenStreetMap'}; districts from OpenStreetMap boundaries.
 
+Floods (\`flood_scenario\`): what-if sea / lake level rises and cloudbursts over a ~10 m height grid of the central city, with the stations, lines, places and districts reached. It is a screening model: say which scenario you ran, give area and depths with units, name the most affected stations / lines / districts, and state the limits (connected flooding without defences or waves; cloudburst without sewers or infiltration; heights: ${floodInfo().source}). When asked about today's water level, use the live gauge it returns. Never present it as a forecast or an official flood map; the official maps are separate rows in the dashboard's Flood group.
+
 Data notes:
 ${notes}
 
@@ -210,8 +220,9 @@ process.on('exit', () => { for (const c of running) c.abort(); });
 for (const sig of ['SIGTERM', 'SIGINT']) {
   process.on(sig, () => {
     for (const c of running) c.abort();
-    // a signal listener replaces Node's default exit: exit ourselves unless another handler (the recorder) will
-    if (process.listenerCount(sig) === 1) process.exit(0);
+    // a signal listener replaces Node's default exit: exit ourselves unless the recorder will (it flushes the
+    // lake first); on the next turn, so other handlers (the graph saving its hops) run first
+    if (!globalThis.__recorderOwnsExit) setImmediate(() => process.exit(0));
   });
 }
 
@@ -232,7 +243,7 @@ export async function ask(question, { session, effort = 'medium', onEvent, signa
         systemPrompt: await systemPrompt(),
         tools: [], // no built-in tools at all: only the city tools below
         mcpServers: { city: tools },
-        allowedTools: ['mcp__city__sql', 'mcp__city__live', 'mcp__city__graph_search', 'mcp__city__graph_neighbors', 'mcp__city__graph_path'],
+        allowedTools: ['mcp__city__sql', 'mcp__city__live', 'mcp__city__graph_search', 'mcp__city__graph_neighbors', 'mcp__city__graph_path', 'mcp__city__flood_scenario'],
         settingSources: [], cwd: WORK_DIR, env: { ...process.env },
         ...(session ? { resume: session } : {}),
       },

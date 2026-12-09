@@ -18,6 +18,7 @@ import { intel, startIntel } from './intel.js';
 import { city, startCity, undergroundTile } from './city.js';
 import { places, startPlaces } from './places.js';
 import { extrasRoutes, startExtras } from './extras.js';
+import { floodRoutes, startFlood } from './flood.js';
 import { path as graphPath, search as graphSearch, startGraph, stats as graphStats } from './graph.js';
 import { startUrban, urban } from './urban.js';
 import { news, startNews } from './news.js';
@@ -35,7 +36,7 @@ const app = express();
 app.use(basicAuth);
 // index.html carries the city: window.CITY for the browser, and for cities other than Helsinki only the
 // modules that have data there (the rest are Helsinki/HSL-specific).
-const CITY_MODULES = ['app.js', 'layers-ui.js', 'places.js', 'extras.js', 'analysis.js', 'transit.js', 'intel.js', 'buildings.js', 'tallinn.js', 'replay.js', 'ask.js', 'mobile.js', 'realism.js', 'hud.js', 'help.js'];
+const CITY_MODULES = ['app.js', 'layers-ui.js', 'places.js', 'extras.js', 'analysis.js', 'transit.js', 'intel.js', 'buildings.js', 'tallinn.js', 'replay.js', 'ask.js', 'mobile.js', 'realism.js', 'hud.js', 'help.js', 'flood.js'];
 const PUBLIC_CITY = publicCity(CITY);
 const indexHtml = (() => {
   let h = readFileSync(fileURLToPath(new URL('../public/index.html', import.meta.url)), 'utf8');
@@ -55,6 +56,7 @@ const indexHtml = (() => {
       <button>How many vehicles are in service through the day, by mode?</button>
       <button>Did the weather affect bus speeds today?</button>
       <button>Which ships came and went today?</button>
+      <button>What would flood if the water rose 1 m?</button>
     </div>`).replace('Ask about transit, traffic, flights, ferries, weather…', 'Ask about transit, ships, aircraft, weather…')
     .replace('aria-label="Jump to a time (Helsinki)"', `aria-label="Jump to a time (${CITY.name})"`)
     .replace(/<div><dt>Alerts<\/dt>[\s\S]*?<\/div>\n/, '');
@@ -91,6 +93,7 @@ app.get('/api/urban/:key', (req, res) => {
   res.json(out);
 });
 extrasRoutes(app);
+floodRoutes(app); // /api/flood…
 app.get('/api/graph', (req, res) => res.json(req.query.from ? graphPath(String(req.query.from), String(req.query.to ?? '')) : req.query.q ? graphSearch(String(req.query.q)) : graphStats()));
 app.get('/api/places/:layer', (req, res) => res.json({ at: places.at, list: places.layers[req.params.layer] ?? [] }));
 app.get('/api/ugplan', async (req, res) => {
@@ -225,6 +228,7 @@ if (IS_HELSINKI) {
   startBriefings();
 }
 startGraph(); // knowledge graph for Ask (server/graph.js)
+startFlood(); // flood scenarios: sea / lake level and cloudburst (server/flood.js)
 
 // One serialized snapshot per tick, shared by every client.
 setInterval(() => {

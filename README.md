@@ -1,6 +1,6 @@
 # LivEye: live 3D cities
 
-Live 3D views of cities in CesiumJS: public transport, trains, ships, aircraft and weather, moving in real time over the city's 3D model, behind a globe where you pick the city: Helsinki (the full version), Tallinn, Copenhagen, Stockholm, Oslo, and Zurich, Geneva, Basel, Bern and Lausanne. Almost all data is open and needs no keys; the few optional keys are listed in `.env.example`.
+Live 3D views of cities in CesiumJS: public transport, trains, ships, aircraft and weather, moving in real time over the city's 3D model, behind a globe where you pick the city: Helsinki (the full version), Tampere, Tallinn, Copenhagen, Stockholm, Oslo, and Zurich, Geneva, Basel, Bern and Lausanne. Almost all data is open and needs no keys; the few optional keys are listed in `.env.example`.
 
 ```bash
 npm install
@@ -44,6 +44,15 @@ Each city process can also run on its own (`CITY=oslo PORT=3012 node server/inde
 | Air quality | Keskkonnaagentuur `ohuseire.ee/api/monitoring` | hourly NO2/O3/PM10/PM2.5 per station, 30 min; recorded as `air_quality` |
 | 3D buildings | ETAK, Maa- ja Ruumiamet WFS (`e_401_hoone_ka`) | ~83,000 footprints at measured `korgus_m`, cached in `data/cache/tallinn-buildings.json`, weekly |
 
+**Tampere** (`server/transitous.js`, `server/extras.js`):
+
+| Layer | Source | Notes |
+|---|---|---|
+| Buses, trams (Nysse) | ITS Factory Journeys API `vehicle-activity` (keyless, every 5 s, `exclude-fields=monitoredVehicleJourney.onwardCalls`, ~15 kB gzipped) | GPS; each vehicle matched to the nearest Transitous trip of the same line within 2 km for its stops and route, and snapped to the track when within 40 m |
+| Trains, stops, departures, trips | Transitous, as below; national trains from Digitraffic | |
+| Road cameras, road works & incidents | Fintraffic Digitraffic weather cameras and traffic messages within the bbox | messages in Finnish |
+| 3D buildings | OpenStreetMap via OpenFreeMap | ~25,000 |
+
 **Copenhagen, Stockholm, Oslo** (`server/transitous.js`, `server/osm.js`):
 
 | Layer | Source | Notes |
@@ -71,11 +80,26 @@ Sweden (Stockholm), with `TRAFIKVERKET_API_KEY`: **Road cameras** (Trafikverket 
 
 | Layer | Source (keyless) | Cities |
 |---|---|---|
-| Sights, food, hotels, hospitals, clinics & pharmacies | OpenStreetMap via Overpass (three mirrors), weekly, cached in `CACHE_DIR/<city>-places.json`; same format as Helsinki's Service Map places | all nine |
+| Sights, food, hotels, hospitals, clinics & pharmacies | OpenStreetMap via Overpass (three mirrors), weekly, cached in `CACHE_DIR/<city>-places.json`; same format as Helsinki's Service Map places | all ten |
 | Bikes & scooters | Transitous `/v1/map/rentals` (operators' GBFS: sharedmobility.ch, Oslo Bysykkel, Voi, Lime, Bolt, car-sharing…), 10 min; Copenhagen: Donkey Republic GBFS directly | not Stockholm (no open feed) |
 | Disruptions | Oslo: Entur SIRI-SX (Ruter); Stockholm: SL deviations; pins at the affected stops | Oslo, Stockholm |
 | Air quality (modelled) | Open-Meteo / CAMS, 4 × 4 grid, hourly | all but Tallinn (measured stations) |
-| Rain radar | RainViewer composite (zoom ≤ 7); FMI in Tallinn | all nine |
+| Rain radar | RainViewer composite (zoom ≤ 7); FMI in Tallinn | all ten |
+
+### Flood simulator (`server/flood.js`, `public/flood.js`)
+
+A *Flood* group in every city: the simulator and, where the country publishes them openly, the official hazard maps.
+
+- **Grid**: ~10 m cells over about 12 × 12 km around the centre. Heights from the city terrain where there is a good one (City of Helsinki N2000 quantized mesh, swissALTI3D), else AWS Terrain Tiles, which are coarse and include buildings and trees, so heights are taken relative to each water. Water from OpenFreeMap vector tiles (`water` areas, `waterway` river and canal lines). Cached in `CACHE_DIR/<city>-dem.*` and `<city>-water.*`; built 45 s after start.
+- **Sea & lakes**: raise the sea or a named lake by 0–5 m (the API takes up to 8). Water spreads only from that water body and its rivers, over ground it can reach and that lies below the new level. Ponds and streams don't rise.
+- **Cloudburst**: 10–300 mm falling at once. Depressions are found with priority-flood ("Bluespot" screening): the rain on each catchment fills its depression, and the excess spills down the chain to the next one. Pits under 1,000 m² are skipped, since they are mostly mesh artefacts. Ground beside water that lies at or below the water's surface counts as water: harbour basins outside the OSM outline, and river beds beside their one-cell OSM line.
+- **Impacts**: stations and stops, the lines that serve them, places and districts under water (from the knowledge graph), flooded km² and the deepest point.
+- **Live levels**, polled every 10 min (daily for SYKE), all keyless: FMI mareograph (Helsinki), SYKE (Näsijärvi, Pyhäjärvi), Estonian Environment Agency (Pirita), SMHI, DMI, Kartverket, FOEN via api.existenz.ch (Swiss lakes and rivers).
+- **Official maps**: SYKE (Finland), BAFU via geo.admin.ch (Switzerland), MCF (Sweden), Kartverket and NVE (Norway). Denmark has none keyless.
+- **API**: `/api/flood` (grid and gauges), `/api/flood/impact?rise=1` or `?rain=60`, `/api/flood/map.png?…`.
+- **Ask**: the analyst has a `flood_scenario` tool that returns the same impact list plus the live water level.
+
+This is a screening model, not a forecast. It ignores flood defences, drainage, waves and timing. The official maps are the reference.
 
 ### Usage: visitors and people online (`server/usage.js`, `/usage`)
 

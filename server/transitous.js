@@ -90,6 +90,8 @@ function updateTrack(id, hops, now) {
     if (nx) off += dist(h.pts.at(-1), nx.pts[0]);
   }
   tr.idx = addShape(pts);
+  tr.pts = pts; tr.cum = [0];
+  for (let i = 1; i < pts.length; i++) tr.cum.push(tr.cum[i - 1] + dist(pts[i - 1], pts[i]));
   return tr;
 }
 
@@ -125,6 +127,7 @@ async function load(city) {
     t.hops.push({ dep: Date.parse(s.departure), arr: Date.parse(s.arrival), sdep: Date.parse(s.scheduledDeparture ?? s.departure), pts, cum, len: cum.at(-1), from: s.from?.name, to: s.to?.name });
     if (s.realTime) { t.rt = true; rt++; }
   }
+  for (const t of next.values()) if (t.mode === 'tram' && t.route) tramRoutes.add(t.route);
   for (const [id, t] of next) { t.hops.sort((a, b2) => a.dep - b2.dep); t.track = updateTrack(id, t.hops, now); }
   for (const [id, tr] of tracks) if (now - tr.seen > 10 * 60_000) tracks.delete(id);
   hooks.hops?.(seenHops);
@@ -161,13 +164,75 @@ function place() {
       t: prev && prev.lat === lat && prev.lon === lon ? prev.t : now, seen: now,
     });
   }
+  if (gps.list && Date.now() - gps.at < 60_000) mergeGps(out, trips);
   state.hsl.clear();
   for (const [k, v] of out) state.hsl.set(k, v);
   hooks.vehicles?.([...out.values()]);
   mark('transit', true, out.size);
 }
 
+/* ---------- real GPS where a city has an open feed (Tampere: ITS Factory) ---------- */
+// The feed gives each bus and tram's position, bearing, speed and delay, but no GTFS trip id. Each GPS vehicle
+// takes over the predicted vehicle of the same line nearest to it (within 2 km), inheriting its trip (so the
+// card shows the trip's stops and route line) and its track (the position is projected onto it, so 3D models
+// follow the rails). Predicted buses and trams left over are dropped: with GPS, a vehicle not reporting is
+// more likely not running than missing. Trains come from Digitraffic in Finland, so Transitous's are dropped.
+const gps = { list: null, at: 0, source: null };
+const tramRoutes = new Set(); // lines seen running as trams, for GPS vehicles not matched to a trip
+const isoSecs = (d) => { // SIRI duration "-P0Y0M0DT0H1M51.000S" → seconds
+  const m = /^(-)?P(?:\d+Y)?(?:\d+M)?(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?$/.exec(d ?? '');
+  return m ? (m[1] ? -1 : 1) * ((+m[2] || 0) * 86400 + (+m[3] || 0) * 3600 + (+m[4] || 0) * 60 + (+m[5] || 0)) : null;
+};
+async function loadItsFactory() {
+  const r = await fetch('https://data.itsfactory.fi/journeys/api/1/vehicle-activity?exclude-fields=monitoredVehicleJourney.onwardCalls', { headers: UA, signal: AbortSignal.timeout(15_000) });
+  if (!r.ok) throw new Error(`${r.status} ITS Factory`);
+  const j = await r.json();
+  gps.list = (j.body ?? []).map((v) => {
+    const m = v.monitoredVehicleJourney ?? {}, loc = m.vehicleLocation ?? {};
+    const late = isoSecs(m.delay);
+    return { id: m.vehicleRef, route: m.lineRef, lat: Number(loc.latitude), lon: Number(loc.longitude), hdg: m.bearing != null ? Number(m.bearing) : null,
+      spd: m.speed != null ? Number(m.speed) / 3.6 : null, delay: late == null ? null : -Math.round(late), t: Date.parse(v.recordedAtTime) || Date.now() };
+  }).filter((v) => v.id && Number.isFinite(v.lat) && Number.isFinite(v.lon) && v.lat !== 0);
+  gps.at = Date.now();
+  gps.source = 'ITS Factory';
+  mark('gps', true, gps.list.length);
+}
+function project(tr, lat, lon) { // nearest point on a track → metres along it, and the distance off it
+  let best = { off: null, d: Infinity };
+  const p = [lat, lon];
+  for (let i = 1; i < tr.pts.length; i++) {
+    const a = tr.pts[i - 1], b = tr.pts[i], kx = M_LAT * Math.cos((a[0] * Math.PI) / 180);
+    const bx = (b[1] - a[1]) * kx, by = (b[0] - a[0]) * M_LAT, px = (p[1] - a[1]) * kx, py = (p[0] - a[0]) * M_LAT;
+    const L = bx * bx + by * by, f = L ? Math.max(0, Math.min(1, (px * bx + py * by) / L)) : 0;
+    const d = Math.hypot(px - f * bx, py - f * by);
+    if (d < best.d) best = { off: tr.cum[i - 1] + f * Math.sqrt(L), d };
+  }
+  return best;
+}
+function mergeGps(out, tripsNow) {
+  const byRoute = new Map();
+  for (const v of out.values()) if (v.mode === 'bus' || v.mode === 'tram') (byRoute.get(v.route) ?? byRoute.set(v.route, []).get(v.route)).push(v);
+  const taken = new Set(), now = Date.now();
+  for (const [k, v] of out) if (v.mode === 'bus' || v.mode === 'tram' || v.mode === 'train') out.delete(k);
+  for (const g of gps.list) {
+    let m = null, md = 2000;
+    for (const v of byRoute.get(g.route) ?? []) { const d = dist([g.lat, g.lon], [v.lat, v.lon]); if (d < md && !taken.has(v.id)) { m = v; md = d; } }
+    if (m) taken.add(m.id);
+    const tr = m ? tracks.get(m.id) : null;
+    const pr = tr?.pts?.length > 1 ? project(tr, g.lat, g.lon) : null;
+    const id = `gps:${g.id}`, prev = state.hsl.get(id);
+    out.set(id, {
+      id, mode: m?.mode ?? (tramRoutes.has(g.route) ? 'tram' : 'bus'), route: g.route, color: m?.color ?? null, dest: m?.dest ?? null, next: m?.next ?? null,
+      sn: pr && pr.d < 40 ? [tr.idx, Math.round(pr.off)] : null,
+      lat: g.lat, lon: g.lon, hdg: g.hdg ?? m?.hdg ?? 0, spd: g.spd, delay: g.delay,
+      trip: m && tripsNow.has(m.id) ? m.id : null, gps: gps.source, predicted: false, realtime: true,
+      t: prev && prev.lat === g.lat && prev.lon === g.lon ? prev.t : g.t, seen: now,
+    });
+  }
+}
+
 export function startTransitous(city) {
+  if (city.gps === 'itsfactory') poll('gps', 5000, loadItsFactory); // ~15 kB gzipped a call
   // every 45 s (a volunteer-run service; ten cities share it, so their first requests are spread out rather
   // than all at start-up, which Transitous answers with 429): the ±3 min window always covers the gap
   const slot = Math.max(0, Object.keys(CITIES).indexOf(city.id));
@@ -264,7 +329,7 @@ export async function transitousDepartures(stopId) {
 
 const tripShapes = new Map(); // tripId → shape idx of its full geometry
 export async function transitousTrip(tripId) {
-  if (!state.hsl.has(tripId)) return { error: 'vehicle not on a journey' };
+  if (!state.hsl.has(tripId) && !trips.has(tripId)) return { error: 'vehicle not on a journey' }; // GPS vehicles ask by their matched trip
   try {
     const d = await cached(`${BASE}/v5/trip?tripId=${encodeURIComponent(tripId)}`, 60_000);
     const leg = d.legs?.find((l) => l.tripId === tripId) ?? d.legs?.[0];

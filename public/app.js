@@ -720,7 +720,7 @@ function renderInfo(d) {
       ['Track', Math.round(d.track ?? 0) + '°']],
     'Train': [['Speed', d.spd + ' km/h']],
   }[d.kind] ?? [['Line', d.route], [d.predicted ? 'Next stop' : 'Towards', d.dest], ['Speed', kmh(d.spd)], ['Delay', delay(d.delay)], ['Occupancy', d.occu],
-    ...(d.predicted ? [['Position', d.realtime ? 'predicted from live times' : 'from the timetable']] : [])];
+    ...(d.predicted ? [['Position', d.realtime ? 'predicted from live times' : 'from the timetable']] : d.gps ? [['Position', `live GPS (${d.gps})`]] : [])];
   const title = d.kind === 'Aircraft' ? d.flight : d.kind === 'Vessel' ? d.name : d.kind === 'Building' ? (d.address ?? 'Building')
     : d.kind === 'Train' ? `Train ${d.number}` : `${d.mode} ${d.route ?? ''}`;
   el.hidden = false;

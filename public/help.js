@@ -65,6 +65,11 @@ const SOURCES = [
     ['Rain radar, lightning', 'Finnish Meteorological Institute (FMI)', 'https://en.ilmatieteenlaitos.fi/open-data', '5 min'],
     ['Pedestrian slip warnings', 'Liukasbotti (city / FMI warnings)', 'https://www.liukasbotti.fi/', '30 min'],
   ]],
+  ['Flood', [
+    ['Flood simulator', 'LivEye model on City of Helsinki terrain (N2000) and the OpenStreetMap water mask', 'https://openfreemap.org/', 'on demand', 'screening model, not a forecast; ~10 m grid'],
+    ['Sea level now', 'FMI mareograph, Kaivopuisto (N2000)', 'https://en.ilmatieteenlaitos.fi/open-data', '10 min'],
+    ['Official flood maps', 'SYKE flood hazard maps (WMS)', 'https://www.syke.fi/en/open-information-and-data', 'fixed'],
+  ]],
   ['Map', [
     ['3D buildings, terrain, bridges, trees', 'City of Helsinki 3D city model', 'https://kartta.hel.fi/3d/', 'fixed'],
     ['Basemap', 'Esri World Dark Gray Canvas', 'https://www.esri.com/', 'fixed'],
@@ -74,7 +79,10 @@ const SOURCES = [
 // Other cities: only the feeds that run there (server/cities.js: transit, ais; buildings by city)
 function citySources(c) {
   const tln = c.id === 'tallinn';
-  const transit = tln
+  const transit = c.id === 'tampere'
+    ? [['Buses and trams (Nysse)', 'ITS Factory Journeys API, Tampere public transport live GPS', 'https://data.itsfactory.fi/', '5 s', 'GPS; matched to the timetable trip for route and stops'],
+      ['Stops, departures, trips', 'Transitous over Digitransit / Waltti GTFS', 'https://transitous.org/', 'on click']]
+    : tln
     ? [['Trams and buses', 'Tallinn public transport live positions (TLT, transport.tallinn.ee)', 'https://transport.tallinn.ee/', '3 s', 'GPS positions; not snapped to routes'],
       ['Stops and departures', 'TLT GTFS and live stop departures (transport.tallinn.ee)', 'https://transport.tallinn.ee/', 'daily / on click', 'expected vs scheduled times']]
     : [[`${(c.modes ?? []).join(', ')}`, `Transitous (community MOTIS journey planner) over ${({ oslo: 'Entur (Norway) GTFS + realtime', copenhagen: 'Rejseplanen GTFS + Danish SIRI realtime', stockholm: 'Trafiklab / SL GTFS' })[c.id] ?? (c.region === 'Switzerland' ? 'opentransportdata.swiss: SBB and every Swiss operator, GTFS + realtime' : 'the national GTFS')}`, 'https://transitous.org/', '30 s',
@@ -105,9 +113,24 @@ function citySources(c) {
       ['Weather', 'Open-Meteo', 'https://open-meteo.com/', '10 min'],
       tln ? ['Rain radar, lightning', 'Finnish Meteorological Institute (FMI)', 'https://en.ilmatieteenlaitos.fi/open-data', '5 min', 'Finland and Baltic coverage']
         : ['Rain radar', 'RainViewer composite', 'https://www.rainviewer.com/', '10 min', 'coarse (zoom 7)'],
+      ...(window.CITY?.country === 'Finland' && window.CITY?.id !== 'helsinki' ? [['Road cameras', 'Fintraffic road weather cameras (Digitraffic)', 'https://www.digitraffic.fi/en/road-traffic/', '10 min', 'still photos per direction'],
+        ['Road works & incidents', 'Fintraffic traffic messages (Digitraffic)', 'https://www.digitraffic.fi/en/road-traffic/', '5 min', 'in Finnish']] : []),
       ...(window.CITY?.country === 'Sweden' ? [['Road cameras', 'Trafikverket', 'https://data.trafikverket.se/', '10 min', 'latest still per camera'],
         ['Road works & incidents', 'Trafikverket', 'https://data.trafikverket.se/', '5 min']] : []),
       ...(tln ? [] : [['Air quality (modelled)', 'Open-Meteo air quality (CAMS Europe)', 'https://open-meteo.com/en/docs/air-quality-api', 'hourly', 'model, ~10 km grid']]),
+    ]],
+    ['Flood', [
+      ['Flood simulator', 'LivEye model: water mask from OpenStreetMap (OpenFreeMap), heights from ' + (c.region === 'Switzerland' ? 'swisstopo swissALTI3D' : 'AWS Terrain Tiles (global mosaic)'), 'https://openfreemap.org/', 'on demand', 'screening model, not a forecast; ~10 m grid around the centre'],
+      ...(({ tampere: [['Lake levels now', 'SYKE hydrology, Näsijärvi and Pyhäjärvi (N2000)', 'https://www.syke.fi/en/open-information-and-data', 'daily']],
+        tallinn: [['Sea level now', 'Estonian Environment Agency, Pirita (EH2000)', 'https://www.ilmateenistus.ee/', '10 min']],
+        stockholm: [['Sea level now', 'SMHI ocean observations, Stockholm', 'https://www.smhi.se/data', '10 min']],
+        copenhagen: [['Sea level now', 'DMI ocean observations, København', 'https://opendatadocs.dmi.govcloud.dk/', '10 min']],
+        oslo: [['Sea level now', 'Kartverket water level, Oslo (NN2000)', 'https://kartverket.no/til-sjos/se-havniva', '10 min']] }[c.id])
+        ?? (c.region === 'Switzerland' ? [['Lake or river level now', 'FOEN hydrology via api.existenz.ch', 'https://api.existenz.ch/', '10 min']] : [])),
+      ...({ Finland: [['Official flood maps', 'SYKE flood hazard maps (WMS)', 'https://www.syke.fi/en/open-information-and-data', 'fixed']],
+        Switzerland: [['Official flood maps', 'BAFU Aquaprotect and surface runoff via geo.admin.ch', 'https://www.geo.admin.ch/', 'fixed']],
+        Sweden: [['Official flood maps', 'MCF flood maps (Swedish Civil Contingencies Agency)', 'https://www.mcf.se/', 'fixed']],
+        Norway: [['Official flood maps', 'Kartverket storm surge, NVE flood zones', 'https://www.geonorge.no/', 'fixed']] }[c.country] ?? []),
     ]],
     ['Map', [
       ...(c.region === 'Switzerland' ? [['Terrain', 'swisstopo swissALTI3D (quantized mesh)', 'https://www.swisstopo.admin.ch/', 'fixed']] : []),

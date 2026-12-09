@@ -44,6 +44,23 @@ export const CITIES = {
     modes: ['bus', 'tram'],
     footer: 'TLT / transport.tallinn.ee, Maa- ja Ruumiamet (ETAK), Transpordiamet (Tark Tee), Keskkonnaagentuur (ohuseire.ee), Fintraffic Digitraffic, adsb.fi, adsb.lol, adsbdb, Planespotters.net, CelesTrak, FMI, Open-Meteo, iNaturalist',
   },
+  // Tampere: timetable, stops and trips from Transitous (Digitransit Waltti GTFS), every bus and tram's real
+  // GPS from ITS Factory's open Journeys API (server/transitous.js), Finnish trains from Digitraffic, FMI weather.
+  tampere: {
+    id: 'tampere', name: 'Tampere', code: 'TRE', tz: 'Europe/Helsinki',
+    center: { lat: 61.4978, lon: 23.761 },
+    bbox: { minLat: 61.35, maxLat: 61.65, minLon: 23.4, maxLon: 24.1 },
+    transitBox: { minLat: 61.42, maxLat: 61.57, minLon: 23.55, maxLon: 24.0 },
+    buildingBox: { minLat: 61.47, maxLat: 61.53, minLon: 23.68, maxLon: 23.86 },
+    airport: { lat: 61.4141, lon: 23.6044, name: 'Tampere-Pirkkala' }, // EFTP
+    // opening view: over Pyhäjärvi south-west of the centre, looking north-east across the rapids and the centre
+    home: { lon: 23.735, lat: 61.483, alt: 1400, heading: 35, pitch: -24 },
+    homePhone: { lon: 23.728, lat: 61.478, alt: 2300, heading: 35, pitch: -36 },
+    country: 'Finland', transit: 'transitous', gps: 'itsfactory',
+    modes: ['bus', 'tram', 'train'],
+    blurb: 'Every Nysse bus and tram from live GPS, VR trains, and aircraft over Pirkkala, between the two lakes, over the city\'s OpenStreetMap buildings.',
+    footer: 'ITS Factory (Nysse live GPS), Transitous (Digitransit / Waltti GTFS), Fintraffic Digitraffic (trains, road cameras, traffic messages), OpenStreetMap via OpenFreeMap, adsb.fi, adsb.lol, adsbdb, Planespotters.net, CelesTrak, FMI, Open-Meteo, iNaturalist',
+  },
   // Transitous cities: transit from https://transitous.org (server/transitous.js), OSM buildings (server/osm.js)
   copenhagen: {
     id: 'copenhagen', name: 'Copenhagen', code: 'CPH', tz: 'Europe/Copenhagen',

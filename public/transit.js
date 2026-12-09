@@ -176,7 +176,7 @@ function clearTrip() {
 }
 async function showTrip(it) {
   clearTrip();
-  const vid = it.data.id;
+  const vid = it.data.trip ?? it.data.id; // GPS vehicles (Tampere) carry the timetable trip they were matched to
   const d = await (await fetch(`api/trip?v=${encodeURIComponent(vid)}`)).json();
   if (window.__sel !== it) return; // selection changed meanwhile
   if (d.error) { $('info-extra').innerHTML = `<div class="tr-sub muted">${esc(d.error)}</div>`; return; }
@@ -370,7 +370,7 @@ window.onVehicleSelect = (it) => {
   const d = it.data ?? {};
   if (d.kind === 'Aircraft') { clearTrip(); showFlight(it); }
   // trip + stops: HSL timetable in Helsinki, Transitous in the Transitous cities (Tallinn: its own stop boards)
-  else if (TRANSIT.has(d.mode) && (TRANSITOUS ? d.predicted : String(d.id).includes('/') && (!window.CITY || window.CITY.id === 'helsinki'))) { clearFlight(); showTrip(it); }
+  else if (TRANSIT.has(d.mode) && (TRANSITOUS ? d.predicted || d.trip : String(d.id).includes('/') && (!window.CITY || window.CITY.id === 'helsinki'))) { clearFlight(); showTrip(it); }
   else { clearTrip(); clearFlight(); }
 };
 

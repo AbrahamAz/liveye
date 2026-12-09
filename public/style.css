@@ -544,3 +544,19 @@ body.ly-leaving #ly { transform: translate(-24px, -50%); }
 table.dep { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12px; }
 table.dep th { text-align: left; font-weight: 500; opacity: 0.6; padding: 2px 4px; }
 table.dep td { padding: 3px 4px; border-top: 1px solid rgba(134, 217, 196, 0.12); }
+
+/* flood simulator (public/flood.js) */
+.fl-tabs { display: flex; gap: 4px; margin: 8px 0; }
+.fl-tabs button, .fl-btn { background: transparent; border: 1px solid var(--line); color: var(--fg); font: 11px var(--mono); padding: 3px 8px; border-radius: 3px; cursor: pointer; }
+.fl-tabs button.on { border-color: #3d8bfd; color: #fff; background: rgba(61, 139, 253, 0.2); }
+.fl-ctl label { display: block; font-size: 12px; margin: 6px 0 2px; }
+.fl-ctl input[type=range] { width: 100%; accent-color: #3d8bfd; }
+.fl-now { font-size: 11.5px; margin: 4px 0; }
+.fl-presets { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.fl-impact { margin-top: 8px; font-size: 12px; }
+.fl-impact h4 { margin: 10px 0 4px; font: 600 12px var(--head); letter-spacing: 0.8px; text-transform: uppercase; color: var(--muted); }
+.fl-list { list-style: none; margin: 0; padding: 0; }
+.fl-list li { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; border-bottom: 1px solid var(--line-soft); cursor: pointer; }
+.fl-list li:hover span:first-child { color: #fff; }
+.fl-lines .tr-badge { margin: 1px; }
+#info .fl-btn, #info .fl-tabs button { width: auto; display: inline-block; margin: 0; }

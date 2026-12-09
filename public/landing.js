@@ -64,7 +64,7 @@ const pins = scene.primitives.add(new Cesium.BillboardCollection({ scene }));
 const labels = scene.primitives.add(new Cesium.LabelCollection({ scene }));
 
 let cities = [];
-const LABEL_SIDE = { helsinki: 'ne', tallinn: 'se', stockholm: 'n', oslo: 'w', copenhagen: 'sw',
+const LABEL_SIDE = { helsinki: 'ne', tallinn: 'se', tampere: 'nw', stockholm: 'n', oslo: 'w', copenhagen: 'sw',
   zurich: 'ne', basel: 'nw', bern: 'e', lausanne: 'se', geneva: 'sw' };
 // Cities in a region (Switzerland: five within 200 km) share one label from afar; their own labels appear
 // once the camera is closer than REGION_NEAR, and clicking the region flies there.

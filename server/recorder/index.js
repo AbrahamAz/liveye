@@ -343,6 +343,7 @@ export async function startRecorder() {
     await lake.flush();
     process.exit(0);
   };
+  globalThis.__recorderOwnsExit = true; // server/analyst.js leaves the exit to us
   process.once('SIGINT', shutdown);
   process.once('SIGTERM', shutdown);
 

@@ -198,6 +198,61 @@ async function tvRoads(city) {
   mark('roads', true, out.length);
 }
 
+/* ======================= Finland outside Helsinki: Fintraffic road cameras and traffic messages (keyless) ======================= */
+// Same shapes as the Trafikverket layers above, so the browser draws both with one code path.
+const DT_UA = { 'Digitraffic-User': 'city-live-3d' };
+const inBox = (b, lon, lat) => lat >= b.minLat && lat <= b.maxLat && lon >= b.minLon && lon <= b.maxLon;
+let fiStations = { at: 0, list: [] };
+async function fiCams(city) {
+  const base = 'https://tie.digitraffic.fi/api/weathercam/v1/stations';
+  if (Date.now() - fiStations.at > 24 * 3600_000) { // the station list and names once a day; ~30 detail calls, one at a time
+    const all = await (await fetch(base, { headers: { ...UA, ...DT_UA }, signal: AbortSignal.timeout(60_000) })).json();
+    const list = [];
+    for (const f of all.features ?? []) {
+      const [lon, lat] = f.geometry?.coordinates ?? [];
+      if (f.properties?.collectionStatus !== 'GATHERING' || !inBox(city.bbox, lon, lat)) continue;
+      let name = f.properties.name;
+      try { const d = await (await fetch(`${base}/${f.id}`, { headers: { ...UA, ...DT_UA }, signal: AbortSignal.timeout(20_000) })).json(); name = d.properties?.names?.en ?? d.properties?.names?.fi ?? name; } catch { /* keep the code name */ }
+      list.push({ id: f.id, name, lon, lat, presets: (f.properties.presets ?? []).filter((x) => x.inCollection).map((x) => x.id) });
+    }
+    fiStations = { at: Date.now(), list: list.filter((x) => x.presets.length) };
+  }
+  const data = await (await fetch(`${base}/data`, { headers: { ...UA, ...DT_UA }, signal: AbortSignal.timeout(60_000) })).json();
+  const t = new Map((data.stations ?? []).flatMap((x) => (x.presets ?? []).map((p) => [p.id, p.measuredTime])));
+  extras.cams = { at: new Date().toISOString(), source: 'Fintraffic', list: fiStations.list.map((c) => ({
+    id: c.id, name: c.name, where: null, lon: c.lon, lat: c.lat, dir: null, kind: 'Road weather camera',
+    photos: c.presets.map((p) => `https://weathercam.digitraffic.fi/${p}.jpg`), photo: `https://weathercam.digitraffic.fi/${c.presets[0]}.jpg`,
+    photoAt: c.presets.map((p) => t.get(p)).filter(Boolean).sort().at(-1) ?? null })) };
+  mark('cams', true, extras.cams.list.length);
+}
+const FI_KIND = (p) => (p.situationType === 'ROAD_WORK' ? 'MaintenanceWorks' : /ACCIDENT/.test(p.trafficAnnouncementType ?? '') ? 'Accident'
+  : p.situationType === 'WEIGHT_RESTRICTION' || p.situationType === 'EXEMPTED_TRANSPORT' ? 'Restriction' : 'TrafficInfo');
+const FI_TYPE = { ROAD_WORK: 'Road works', TRAFFIC_ANNOUNCEMENT: 'Traffic announcement', WEIGHT_RESTRICTION: 'Weight restriction', EXEMPTED_TRANSPORT: 'Oversize transport' };
+async function fiRoads(city) {
+  const url = 'https://tie.digitraffic.fi/api/traffic-message/v1/messages?inactiveHours=0&includeAreaGeometry=false'
+    + '&situationType=TRAFFIC_ANNOUNCEMENT&situationType=ROAD_WORK&situationType=EXEMPTED_TRANSPORT&situationType=WEIGHT_RESTRICTION';
+  const r = await fetch(url, { headers: { ...UA, ...DT_UA }, signal: AbortSignal.timeout(60_000) });
+  if (!r.ok) throw new Error(`${r.status} Digitraffic traffic messages`);
+  const out = [];
+  for (const f of (await r.json()).features ?? []) {
+    const g = f.geometry, p = f.properties ?? {};
+    if (!g) continue;
+    const lines = g.type === 'Point' ? [[g.coordinates]] : g.type === 'LineString' || g.type === 'MultiPoint' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
+    const pt = lines.flat().find(([lon, lat]) => inBox(city.bbox, lon, lat));
+    if (!pt) continue;
+    const a = p.announcements?.find((x) => x.language === 'EN') ?? p.announcements?.[0] ?? {};
+    const feats = (a.features ?? []).map((x) => x.name).filter(Boolean);
+    const phase = a.roadWorkPhases?.[0];
+    out.push({ id: p.situationId, kind: FI_KIND(p), type: FI_TYPE[p.situationType] ?? p.situationType, code: a.title?.trim() ?? null,
+      road: a.locationDetails?.roadAddressLocation?.primaryPoint?.roadAddress?.road ? `Road ${a.locationDetails.roadAddressLocation.primaryPoint.roadAddress.road}` : null,
+      where: a.location?.description ?? null, text: [a.comment, ...feats, ...(phase?.workTypes ?? []).map((w) => w.description)].filter(Boolean).join('\n') || null,
+      severity: phase?.severity ?? null, sev: null, from: a.timeAndDuration?.startTime ?? null, to: a.timeAndDuration?.endTime ?? null,
+      lon: pt[0], lat: pt[1], line: (lines.find((l) => l.length > 1) ?? []).slice(0, 400).map(([lon, lat]) => [lon, lat]) });
+  }
+  extras.roads = { at: new Date().toISOString(), source: 'Fintraffic', list: out };
+  mark('roads', true, out.length);
+}
+
 /* ======================= modelled air quality ======================= */
 async function loadAir(city) {
   const b = city.transitBox ?? city.bbox, N = 4, pts = [];
@@ -230,6 +285,10 @@ export function startExtras(city) {
         mark('disruptions', true, list.length);
       });
     }, 5_000);
+  }
+  if (city.country === 'Finland' && city.id !== 'helsinki') {
+    poll('cams', 10 * 60_000, () => fiCams(city));
+    poll('roads', 5 * 60_000, () => fiRoads(city));
   }
   if (city.country === 'Sweden' && TV_KEY) {
     poll('cams', 10 * 60_000, () => tvCams(city));

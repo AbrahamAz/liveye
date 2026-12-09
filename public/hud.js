@@ -5,7 +5,8 @@ const $ = (id) => document.getElementById(id);
 
 /* ---------- map tone: slate, low saturation, so vehicle colours carry identity ---------- */
 const base = viewer.imageryLayers.get(0);
-if (base) Object.assign(base, { brightness: 0.62, contrast: 1.18, saturation: 0.15, hue: 0.02, gamma: 1.05 });
+// No hue shift: any hue on the base layer turns it black under a second imagery layer (flood maps, radar) in Cesium's globe shader.
+if (base) Object.assign(base, { brightness: 0.62, contrast: 1.18, saturation: 0.15, gamma: 1.05 });
 scene.globe.baseColor = Cesium.Color.fromCssColorString('#070d10');
 scene.backgroundColor = Cesium.Color.fromCssColorString('#04080a');
 const restyleBuildings = setInterval(() => {

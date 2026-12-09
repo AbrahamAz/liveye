@@ -113,7 +113,7 @@ const cams = makeLayer('Road cameras', '#6cc4ff', async (l) => {
   l.note(String(d.list.length));
 }, { every: 10 * 60_000 });
 const ROAD = { MaintenanceWorks: ['#f0a43a', 'W'], ConstructionWorks: ['#f0a43a', 'W'], RoadOrCarriagewayOrLaneManagement: ['#e6c54f', '⇄'], SpeedManagement: ['#e6c54f', 'S'],
-  Accident: ['#e5484d', '!'], GeneralObstruction: ['#e5484d', '!'], VehicleObstruction: ['#e5484d', '!'], RoadClosed: ['#e5484d', '×'], TransitInformation: ['#7fb3ff', 'F'] };
+  Accident: ['#e5484d', '!'], GeneralObstruction: ['#e5484d', '!'], VehicleObstruction: ['#e5484d', '!'], RoadClosed: ['#e5484d', '×'], TransitInformation: ['#7fb3ff', 'F'], Restriction: ['#e6c54f', 'R'] };
 const roadStyle = (x) => ROAD[x.kind] ?? (x.sev >= 4 ? ['#e5484d', '!'] : ['#e6c54f', 'i']);
 const roads = makeLayer('Road works & incidents', '#f0a43a', async (l) => {
   const d = (l.data = await get('api/x/roads'));
@@ -153,12 +153,16 @@ function pick(poi) {
   } else if (poi.type === 'xdis') disCard(dis.data.list[poi.i]);
   else if (poi.type === 'xcam') {
     const c = cams.data.list[poi.i], src = safeUrl(c.photo);
-    card('Road camera · Trafikverket', c.name, [['Where', c.where], ['Type', c.kind], ['Photo taken', when(c.photoAt)]],
-      `${src ? `<a href="${esc(src)}" target="_blank" rel="noopener noreferrer"><img src="${esc(src)}${src.includes('?') ? '&' : '?'}t=${Date.now() >> 16}" alt="Latest still from ${esc(c.name)}" style="width:100%;border-radius:4px;margin-top:6px" loading="lazy"></a>` : ''}${note('Latest still from the Swedish Transport Administration (Trafikverket), refreshed every few minutes.')}`);
+    const fi = cams.data.source === 'Fintraffic', bust = Date.now() >> 16;
+    const img = (u, w) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer"><img src="${esc(u)}${u.includes('?') ? '&' : '?'}t=${bust}" alt="Latest still from ${esc(c.name)}" style="width:${w};border-radius:4px;margin-top:6px" loading="lazy"></a>`;
+    const photos = (c.photos ?? [src]).map(safeUrl).filter(Boolean);
+    card(`Road camera · ${cams.data.source}`, c.name, [['Where', c.where], ['Type', c.kind], ['Photo taken', when(c.photoAt)]],
+      `${photos.length > 1 ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">${photos.slice(0, 6).map((u) => img(u, '100%')).join('')}</div>` : photos.length ? img(photos[0], '100%') : ''}${note(fi ? 'Latest stills from Fintraffic road weather cameras (one per direction), re-shot about every 10 minutes.' : 'Latest still from the Swedish Transport Administration (Trafikverket), refreshed every few minutes.')}`);
   } else if (poi.type === 'xroad') {
     const x = roads.data.list[poi.i];
-    card(`${x.type ?? 'Road'} · Trafikverket`, x.road ?? x.code ?? 'Road situation', [['What', x.code], ['Where', x.where], ['Impact', x.severity], ['From', when(x.from)], ['Until', when(x.to)]],
-      `${x.text ? `<p class="muted" style="white-space:pre-line">${esc(x.text)}</p>` : ''}${note('Swedish Transport Administration (Trafikverket) road traffic information, in Swedish.')}`);
+    const fi = roads.data.source === 'Fintraffic';
+    card(`${x.type ?? 'Road'} · ${roads.data.source}`, x.road ?? x.code ?? 'Road situation', [['What', x.code], ['Where', x.where], ['Impact', x.severity], ['From', when(x.from)], ['Until', when(x.to)]],
+      `${x.text ? `<p class="muted" style="white-space:pre-line">${esc(x.text)}</p>` : ''}${note(fi ? 'Fintraffic (Digitraffic) traffic messages, in Finnish.' : 'Swedish Transport Administration (Trafikverket) road traffic information, in Swedish.')}`);
   }
   else if (poi.type === 'xair') {
     const p = air.data.points[poi.i], u = (v) => (v == null ? null : `${Math.round(v)} µg/m³`);
@@ -171,8 +175,8 @@ const prevPick = window.onPoiPick;
 window.onPoiPick = (poi) => { if (!/^x(station|veh|dis|air|cam|road)$/.test(poi?.type ?? '') || !pick(poi)) prevPick?.(poi); };
 
 /* ---------- rows ---------- */
-const SWEDEN = window.CITY?.country === 'Sweden';
-const HAS = { cams: SWEDEN, roads: SWEDEN, disruptions: ['oslo', 'stockholm'].includes(window.CITY?.id), mobility: window.CITY?.transit === 'transitous' && window.CITY?.id !== 'stockholm', air: window.CITY?.id !== 'tallinn' };
+const ROADS = window.CITY?.country === 'Sweden' || (window.CITY?.country === 'Finland' && window.CITY?.id !== 'helsinki');
+const HAS = { cams: ROADS, roads: ROADS, disruptions: ['oslo', 'stockholm'].includes(window.CITY?.id), mobility: window.CITY?.transit === 'transitous' && window.CITY?.id !== 'stockholm', air: window.CITY?.id !== 'tallinn' };
 const wait = setInterval(() => {
   if (!$('layers')?.children.length) return;
   clearInterval(wait);
