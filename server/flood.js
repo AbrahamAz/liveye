@@ -68,7 +68,7 @@ async function fetchBuf(url, headers = {}) {
   for (let a = 0; a < 3; a++) {
     try {
       const r = await fetch(url, { headers: { ...UA, ...headers }, signal: AbortSignal.timeout(30_000) });
-      if (r.status === 404) return null;
+      if (r.status === 404 || (r.status === 403 && headers.Accept?.includes('quantized-mesh'))) return null; // swisstopo: 403 outside Switzerland
       if (!r.ok) throw new Error(`${r.status} ${url}`);
       let b = Buffer.from(await r.arrayBuffer());
       if (b[0] === 0x1f && b[1] === 0x8b) b = gunzipSync(b); // some servers send gzip without saying so
@@ -161,7 +161,7 @@ async function demQuantizedMesh() {
       }
     }
   });
-  if (got < list.length * 0.5) throw new Error(`terrain: only ${got}/${list.length} tiles`);
+  if (!got) throw new Error(`terrain: no tiles of ${list.length}`);
   return out;
 }
 
@@ -177,6 +177,17 @@ async function loadDem() {
   const t0 = Date.now();
   const g = TERRAIN ? await demQuantizedMesh() : await demTerrarium();
   for (let i = 0; i < g.length; i++) if (Number.isFinite(g[i]) && (g[i] < -500 || g[i] > 9000)) g[i] = NaN;
+  // city terrain that stops at the border (Geneva, Basel): the rest from Terrarium, shifted to match it
+  let holes = 0;
+  for (let i = 0; i < g.length; i++) if (Number.isNaN(g[i])) holes++;
+  if (TERRAIN && holes > g.length * 0.01) {
+    const t = await demTerrarium(), d = [];
+    for (let i = 0; i < g.length; i += 7) if (Number.isFinite(g[i]) && Number.isFinite(t[i])) d.push(g[i] - t[i]);
+    d.sort((a, b) => a - b);
+    const off = d.length ? d[d.length >> 1] : 0;
+    for (let i = 0; i < g.length; i++) if (Number.isNaN(g[i]) && Number.isFinite(t[i])) g[i] = t[i] + off;
+    console.log(`[flood] ${CITY.id}: ${(100 * holes / g.length).toFixed(0)} % outside the city terrain, from Terrarium (${off.toFixed(1)} m offset)`);
+  }
   // fill gaps (a missing tile, a cell no triangle covered) from neighbours
   for (let pass = 0; pass < 4; pass++) for (let i = 0; i < g.length; i++) if (Number.isNaN(g[i])) {
     let s = 0, k = 0;
