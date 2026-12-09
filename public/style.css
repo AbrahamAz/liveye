@@ -560,3 +560,10 @@ table.dep td { padding: 3px 4px; border-top: 1px solid rgba(134, 217, 196, 0.12)
 .fl-list li:hover span:first-child { color: #fff; }
 .fl-lines .tr-badge { margin: 1px; }
 #info .fl-btn, #info .fl-tabs button { width: auto; display: inline-block; margin: 0; }
+.fl-fc { margin: 6px 0; font-size: 12px; }
+.fl-spark { display: block; margin-top: 4px; }
+.fl-spark .fl-line { fill: none; stroke: #7fb3ff; stroke-width: 2; stroke-linejoin: round; }
+.fl-spark .fl-zero { stroke: rgba(255,255,255,0.25); stroke-dasharray: 3 3; }
+.fl-spark .fl-nowline { stroke: rgba(255,255,255,0.35); }
+.fl-spark .fl-peak { fill: #7fb3ff; stroke: #0b0d10; stroke-width: 2; }
+.fl-events { margin-top: 4px; }

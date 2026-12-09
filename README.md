@@ -1,6 +1,6 @@
 # LivEye: live 3D cities
 
-Live 3D views of cities in CesiumJS: public transport, trains, ships, aircraft and weather, moving in real time over the city's 3D model, behind a globe where you pick the city: Helsinki (the full version), Tampere, Tallinn, Copenhagen, Stockholm, Oslo, and Zurich, Geneva, Basel, Bern and Lausanne. Almost all data is open and needs no keys; the few optional keys are listed in `.env.example`.
+Live 3D views of cities in CesiumJS: public transport, trains, ships, aircraft and weather, moving in real time over the city's 3D model, behind a globe where you pick the city: Helsinki (the full version), Tampere, Tallinn, Copenhagen, Stockholm, Oslo, Zurich, Geneva, Basel, Bern and Lausanne, and Boston and New York. Almost all data is open and needs no keys; the few optional keys are listed in `.env.example`.
 
 ```bash
 npm install
@@ -53,6 +53,17 @@ Each city process can also run on its own (`CITY=oslo PORT=3012 node server/inde
 | Road cameras, road works & incidents | Fintraffic Digitraffic weather cameras and traffic messages within the bbox | messages in Finnish |
 | 3D buildings | OpenStreetMap via OpenFreeMap | ~25,000 |
 
+**Boston, New York** (`server/transitous.js`, `server/flood.js`):
+
+| Layer | Source | Notes |
+|---|---|---|
+| Boston: subway, Green Line, buses, commuter rail, ferries | MBTA V3 API `/vehicles` (keyless: 20 requests a minute per IP, polled every 10 s; routes daily) | GPS; each vehicle joined to its Transitous trip by GTFS trip id (`…_us-ma-MBTA_<trip_id>`) for stops, delay and route line; Amtrak and coaches stay predicted |
+| New York: subway, buses, PATH, commuter rail, ferries | Transitous (MTA, PATH, NJ Transit, NYC Ferry GTFS + realtime) | predicted from live times; MTA bus GPS needs a free key (not set up) |
+| Water level, tide forecast, records | NOAA CO-OPS (Boston 8443970, the Battery 8518750), metres NAVD88 | forecast is the astronomical tide only |
+| Official flood maps | NOAA sea level rise viewer tiles (+1, +3, +6 ft over MHHW) | FEMA's NFHL refuses connections from outside the US |
+
+No keyless AIS in the US, so no ships; lightning (FMI) is empty there. Times are local (America/New_York), units metric.
+
 **Copenhagen, Stockholm, Oslo** (`server/transitous.js`, `server/osm.js`):
 
 | Layer | Source | Notes |
@@ -80,11 +91,11 @@ Sweden (Stockholm), with `TRAFIKVERKET_API_KEY`: **Road cameras** (Trafikverket 
 
 | Layer | Source (keyless) | Cities |
 |---|---|---|
-| Sights, food, hotels, hospitals, clinics & pharmacies | OpenStreetMap via Overpass (three mirrors), weekly, cached in `CACHE_DIR/<city>-places.json`; same format as Helsinki's Service Map places | all ten |
+| Sights, food, hotels, hospitals, clinics & pharmacies | OpenStreetMap via Overpass (three mirrors), weekly, cached in `CACHE_DIR/<city>-places.json`; same format as Helsinki's Service Map places | all twelve |
 | Bikes & scooters | Transitous `/v1/map/rentals` (operators' GBFS: sharedmobility.ch, Oslo Bysykkel, Voi, Lime, Bolt, car-sharing…), 10 min; Copenhagen: Donkey Republic GBFS directly | not Stockholm (no open feed) |
 | Disruptions | Oslo: Entur SIRI-SX (Ruter); Stockholm: SL deviations; pins at the affected stops | Oslo, Stockholm |
 | Air quality (modelled) | Open-Meteo / CAMS, 4 × 4 grid, hourly | all but Tallinn (measured stations) |
-| Rain radar | RainViewer composite (zoom ≤ 7); FMI in Tallinn | all ten |
+| Rain radar | RainViewer composite (zoom ≤ 7); FMI in Tallinn | all twelve |
 
 ### Flood simulator (`server/flood.js`, `public/flood.js`)
 
@@ -96,7 +107,11 @@ A *Flood* group in every city: the simulator and, where the country publishes th
 - **Impacts**: stations and stops, the lines that serve them, places and districts under water (from the knowledge graph), flooded km² and the deepest point.
 - **Live levels**, polled every 10 min (daily for SYKE), all keyless: FMI mareograph (Helsinki), SYKE (Näsijärvi, Pyhäjärvi), Estonian Environment Agency (Pirita), SMHI, DMI, Kartverket, FOEN via api.existenz.ch (Swiss lakes and rivers).
 - **Official maps**: SYKE (Finland), BAFU via geo.admin.ch (Switzerland), MCF (Sweden), Kartverket and NVE (Norway). Denmark has none keyless.
-- **API**: `/api/flood` (grid and gauges), `/api/flood/impact?rise=1` or `?rain=60`, `/api/flood/map.png?…`.
+- **Forecast** (hourly, next ~2 days, a line in the panel and a *Peak* button): FMI (Helsinki), DMI storm surge model (Copenhagen), Kartverket (Oslo), NOAA tide predictions (Boston, New York; tide only).
+- **Past events** as presets, levels from the gauges' own archives: Helsinki 9 Jan 2005 (+1.69 m N2000, the record), Boston blizzard 4 Jan 2018 (+2.94 m NAVD88), Sandy at the Battery 29 Oct 2012 (+3.44 m NAVD88), average high tide in both; cloudbursts Copenhagen 2 Jul 2011 (135 mm) and Ida in New York 1 Sep 2021 (168 mm in 6 h).
+- **US terrain**: AWS Terrarium is USGS 3DEP there, in NAVD88 (`absolute: true`): the normal level is 0, the sea owns only connected water near that level, and rivers don't rise on their own (`riversRise: false`, a storm surge reaches up them through the connected flooding).
+- **Depth** counts only water above the source's normal surface, so nothing floods at +0 m.
+- **API**: `/api/flood` (grid, gauges, forecasts, events), `/api/flood/impact?rise=1` or `?rain=60`, `/api/flood/map.png?…`.
 - **Ask**: the analyst has a `flood_scenario` tool that returns the same impact list plus the live water level.
 
 This is a screening model, not a forecast. It ignores flood defences, drainage, waves and timing. The official maps are the reference.
@@ -122,7 +137,7 @@ Transitous cities get what Helsinki gets from the HSL timetable, from the Transi
 
 On the landing globe the five share one "Switzerland · 5 cities" label from afar; clicking it flies to a top-down view of the country with each city's label.
 
-Memory: Helsinki ~480 MB, each other city ~110–150 MB, the gateway ~60 MB: ~1.7 GB for all ten.
+Memory: Helsinki ~480 MB, each other city ~110–150 MB, the gateway ~60 MB: ~2.2 GB for Helsinki and twelve others.
 
 ## Architecture
 

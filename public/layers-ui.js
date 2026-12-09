@@ -14,7 +14,7 @@ const GROUPS = [
   { key: 'health', label: 'Health', match: /^(Hospitals & emergency|Health stations)/ },
   { key: 'weather', label: 'Weather', match: /^(Lightning|Rain radar|Clouds|Rain, snow|Slip warnings)/ },
   { key: 'streets', label: 'Streets & parking', match: /^(Road maintenance|Road works & incidents|Parking occupancy)/ },
-  { key: 'flood', label: 'Flood', match: /^(Flood simulator|Flood zones|Flood areas|Surface runoff|Sea level, |Mälaren, |Cloudburst, |Storm surge|River flood|Näsijärvi emergency|Pyhäjärvi emergency|Sea flood 2100)/ },
+  { key: 'flood', label: 'Flood', match: /^(Flood simulator|Flood zones|Flood areas|Surface runoff|Sea level, |Sea level rise |Mälaren, |Cloudburst, |Storm surge|River flood|Näsijärvi emergency|Pyhäjärvi emergency|Sea flood 2100)/ },
   { key: 'context', label: 'Noise, people & flood risk', match: /^(Traffic noise|Population|Sea flood)/ },
   { key: 'airq', label: 'Air quality', match: /^Air quality/ },
   { key: 'works', label: 'Works & underground', match: /^(Construction sites|Street & utility digs|Underground plans|Works & closures)/ },

@@ -68,6 +68,7 @@ const SOURCES = [
   ['Flood', [
     ['Flood simulator', 'LivEye model on City of Helsinki terrain (N2000) and the OpenStreetMap water mask', 'https://openfreemap.org/', 'on demand', 'screening model, not a forecast; ~10 m grid'],
     ['Sea level now', 'FMI mareograph, Kaivopuisto (N2000)', 'https://en.ilmatieteenlaitos.fi/open-data', '10 min'],
+    ['Sea level forecast', 'FMI sea level forecast, Kaivopuisto', 'https://en.ilmatieteenlaitos.fi/open-data', 'hourly', 'next two days'],
     ['Official flood maps', 'SYKE flood hazard maps (WMS)', 'https://www.syke.fi/en/open-information-and-data', 'fixed'],
   ]],
   ['Map', [
@@ -79,13 +80,16 @@ const SOURCES = [
 // Other cities: only the feeds that run there (server/cities.js: transit, ais; buildings by city)
 function citySources(c) {
   const tln = c.id === 'tallinn';
-  const transit = c.id === 'tampere'
+  const transit = c.id === 'boston'
+    ? [['Subway, Green Line, buses, commuter rail, ferries', 'MBTA V3 API, live vehicle positions', 'https://www.mbta.com/developers/v3-api', '10 s', 'GPS; joined to its Transitous trip for stops, delay and route'],
+      ['Amtrak, coaches; stops, departures, trips', 'Transitous over MBTA and Amtrak GTFS + realtime', 'https://transitous.org/', '30 s / on click']]
+    : c.id === 'tampere'
     ? [['Buses and trams (Nysse)', 'ITS Factory Journeys API, Tampere public transport live GPS', 'https://data.itsfactory.fi/', '5 s', 'GPS; matched to the timetable trip for route and stops'],
       ['Stops, departures, trips', 'Transitous over Digitransit / Waltti GTFS', 'https://transitous.org/', 'on click']]
     : tln
     ? [['Trams and buses', 'Tallinn public transport live positions (TLT, transport.tallinn.ee)', 'https://transport.tallinn.ee/', '3 s', 'GPS positions; not snapped to routes'],
       ['Stops and departures', 'TLT GTFS and live stop departures (transport.tallinn.ee)', 'https://transport.tallinn.ee/', 'daily / on click', 'expected vs scheduled times']]
-    : [[`${(c.modes ?? []).join(', ')}`, `Transitous (community MOTIS journey planner) over ${({ oslo: 'Entur (Norway) GTFS + realtime', copenhagen: 'Rejseplanen GTFS + Danish SIRI realtime', stockholm: 'Trafiklab / SL GTFS' })[c.id] ?? (c.region === 'Switzerland' ? 'opentransportdata.swiss: SBB and every Swiss operator, GTFS + realtime' : 'the national GTFS')}`, 'https://transitous.org/', '30 s',
+    : [[`${(c.modes ?? []).join(', ')}`, `Transitous (community MOTIS journey planner) over ${({ oslo: 'Entur (Norway) GTFS + realtime', copenhagen: 'Rejseplanen GTFS + Danish SIRI realtime', stockholm: 'Trafiklab / SL GTFS', newyork: 'MTA, PATH, NJ Transit and NYC Ferry GTFS + realtime' })[c.id] ?? (c.region === 'Switzerland' ? 'opentransportdata.swiss: SBB and every Swiss operator, GTFS + realtime' : 'the national GTFS')}`, 'https://transitous.org/', '30 s',
       c.id === 'stockholm' ? 'positions placed from the timetable (no open SL realtime without a key)' : 'positions placed from live departure/arrival times along each line, not GPS']];
   const ships = { kystverket: ['Ships (AIS)', 'Norwegian Coastal Administration (Kystverket) realtime AIS', 'https://kystdatahuset.no/', '30 s'],
     none: null }[c.ais] ?? ['Ships (AIS)', 'Fintraffic Digitraffic (marine), Baltic receivers', 'https://www.digitraffic.fi/en/marine-traffic/', '15 s', c.id === 'stockholm' ? 'partial coverage in the archipelago' : null];
@@ -120,17 +124,24 @@ function citySources(c) {
       ...(tln ? [] : [['Air quality (modelled)', 'Open-Meteo air quality (CAMS Europe)', 'https://open-meteo.com/en/docs/air-quality-api', 'hourly', 'model, ~10 km grid']]),
     ]],
     ['Flood', [
-      ['Flood simulator', 'LivEye model: water mask from OpenStreetMap (OpenFreeMap), heights from ' + (c.region === 'Switzerland' ? 'swisstopo swissALTI3D' : 'AWS Terrain Tiles (global mosaic)'), 'https://openfreemap.org/', 'on demand', 'screening model, not a forecast; ~10 m grid around the centre'],
+      ['Flood simulator', 'LivEye model: water mask from OpenStreetMap (OpenFreeMap), heights from ' + (c.region === 'Switzerland' ? 'swisstopo swissALTI3D' : c.country === 'United States' ? 'AWS Terrain Tiles (USGS 3DEP)' : 'AWS Terrain Tiles (global mosaic)'), 'https://openfreemap.org/', 'on demand', 'screening model, not a forecast; ~10 m grid around the centre'],
       ...(({ tampere: [['Lake levels now', 'SYKE hydrology, Näsijärvi and Pyhäjärvi (N2000)', 'https://www.syke.fi/en/open-information-and-data', 'daily']],
         tallinn: [['Sea level now', 'Estonian Environment Agency, Pirita (EH2000)', 'https://www.ilmateenistus.ee/', '10 min']],
         stockholm: [['Sea level now', 'SMHI ocean observations, Stockholm', 'https://www.smhi.se/data', '10 min']],
-        copenhagen: [['Sea level now', 'DMI ocean observations, København', 'https://opendatadocs.dmi.govcloud.dk/', '10 min']],
-        oslo: [['Sea level now', 'Kartverket water level, Oslo (NN2000)', 'https://kartverket.no/til-sjos/se-havniva', '10 min']] }[c.id])
+        copenhagen: [['Sea level now', 'DMI ocean observations, København', 'https://opendatadocs.dmi.govcloud.dk/', '10 min'],
+          ['Sea level forecast', 'DMI storm surge model (DKSS)', 'https://opendatadocs.dmi.govcloud.dk/', 'hourly']],
+        oslo: [['Sea level now', 'Kartverket water level, Oslo (NN2000)', 'https://kartverket.no/til-sjos/se-havniva', '10 min'],
+          ['Sea level forecast', 'Kartverket (tide and weather)', 'https://kartverket.no/til-sjos/se-havniva', 'hourly']],
+        boston: [['Sea level now and records', 'NOAA Tides & Currents, Boston (NAVD88)', 'https://tidesandcurrents.noaa.gov/', '10 min'],
+          ['Tide forecast', 'NOAA tide predictions', 'https://tidesandcurrents.noaa.gov/', 'hourly', 'astronomical tide only, no storm surge']],
+        newyork: [['Sea level now and records', 'NOAA Tides & Currents, the Battery (NAVD88)', 'https://tidesandcurrents.noaa.gov/', '10 min'],
+          ['Tide forecast', 'NOAA tide predictions', 'https://tidesandcurrents.noaa.gov/', 'hourly', 'astronomical tide only, no storm surge']] }[c.id])
         ?? (c.region === 'Switzerland' ? [['Lake or river level now', 'FOEN hydrology via api.existenz.ch', 'https://api.existenz.ch/', '10 min']] : [])),
       ...({ Finland: [['Official flood maps', 'SYKE flood hazard maps (WMS)', 'https://www.syke.fi/en/open-information-and-data', 'fixed']],
         Switzerland: [['Official flood maps', 'BAFU Aquaprotect and surface runoff via geo.admin.ch', 'https://www.geo.admin.ch/', 'fixed']],
         Sweden: [['Official flood maps', 'MCF flood maps (Swedish Civil Contingencies Agency)', 'https://www.mcf.se/', 'fixed']],
-        Norway: [['Official flood maps', 'Kartverket storm surge, NVE flood zones', 'https://www.geonorge.no/', 'fixed']] }[c.country] ?? []),
+        Norway: [['Official flood maps', 'Kartverket storm surge, NVE flood zones', 'https://www.geonorge.no/', 'fixed']],
+        'United States': [['Official flood maps', 'NOAA sea level rise viewer (1, 3 and 6 ft)', 'https://coast.noaa.gov/slr/', 'fixed']] }[c.country] ?? []),
     ]],
     ['Map', [
       ...(c.region === 'Switzerland' ? [['Terrain', 'swisstopo swissALTI3D (quantized mesh)', 'https://www.swisstopo.admin.ch/', 'fixed']] : []),

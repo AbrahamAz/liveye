@@ -62,6 +62,36 @@ export const CITIES = {
     footer: 'ITS Factory (Nysse live GPS), Transitous (Digitransit / Waltti GTFS), Fintraffic Digitraffic (trains, road cameras, traffic messages), OpenStreetMap via OpenFreeMap, adsb.fi, adsb.lol, adsbdb, Planespotters.net, CelesTrak, FMI, Open-Meteo, iNaturalist',
   },
   // Transitous cities: transit from https://transitous.org (server/transitous.js), OSM buildings (server/osm.js)
+  boston: {
+    id: 'boston', name: 'Boston', code: 'BOS', tz: 'America/New_York',
+    center: { lat: 42.3601, lon: -71.0589 },
+    bbox: { minLat: 42.20, maxLat: 42.50, minLon: -71.30, maxLon: -70.85 },
+    transitBox: { minLat: 42.30, maxLat: 42.41, minLon: -71.16, maxLon: -70.99 },
+    buildingBox: { minLat: 42.33, maxLat: 42.38, minLon: -71.12, maxLon: -71.02 },
+    airport: { lat: 42.3656, lon: -71.0096, name: 'Boston Logan' }, // KBOS
+    // opening view: over the harbour east of the Financial District, looking west across downtown to the Back Bay
+    home: { lon: -71.032, lat: 42.353, alt: 1500, heading: -75, pitch: -22 },
+    homePhone: { lon: -71.026, lat: 42.351, alt: 2400, heading: -75, pitch: -34 },
+    country: 'United States', transit: 'transitous', gps: 'mbta', ais: 'none',
+    modes: ['metro', 'tram', 'bus', 'train', 'ferry'],
+    blurb: 'Every MBTA subway train, Green Line streetcar, bus, commuter train and ferry from live GPS, and aircraft over Logan, over the city\'s OpenStreetMap buildings.',
+    footer: 'MBTA V3 API (live GPS), Transitous (MBTA, Amtrak GTFS + realtime), NOAA Tides & Currents, OpenStreetMap via OpenFreeMap, adsb.fi, adsb.lol, adsbdb, Planespotters.net, CelesTrak, Open-Meteo, iNaturalist',
+  },
+  newyork: {
+    id: 'newyork', name: 'New York', code: 'NYC', tz: 'America/New_York',
+    center: { lat: 40.7128, lon: -74.0060 },
+    bbox: { minLat: 40.55, maxLat: 40.92, minLon: -74.25, maxLon: -73.70 },
+    transitBox: { minLat: 40.68, maxLat: 40.80, minLon: -74.03, maxLon: -73.93 },
+    buildingBox: { minLat: 40.69, maxLat: 40.77, minLon: -74.025, maxLon: -73.96 },
+    airport: { lat: 40.7769, lon: -73.874, name: 'LaGuardia' }, // KLGA
+    // opening view: over the Upper Bay off the Battery, looking north up Manhattan
+    home: { lon: -74.028, lat: 40.684, alt: 1300, heading: 25, pitch: -18 },
+    homePhone: { lon: -74.032, lat: 40.678, alt: 2200, heading: 25, pitch: -30 },
+    country: 'United States', transit: 'transitous', ais: 'none',
+    modes: ['metro', 'bus', 'train', 'ferry'],
+    blurb: 'Subway trains, buses, PATH, commuter rail and ferries placed from live MTA times, and aircraft over LaGuardia, over Manhattan\'s OpenStreetMap buildings.',
+    footer: 'Transitous (MTA, PATH, NJ Transit, NYC Ferry GTFS + realtime), NOAA Tides & Currents, OpenStreetMap via OpenFreeMap, adsb.fi, adsb.lol, adsbdb, Planespotters.net, CelesTrak, Open-Meteo, iNaturalist',
+  },
   copenhagen: {
     id: 'copenhagen', name: 'Copenhagen', code: 'CPH', tz: 'Europe/Copenhagen',
     center: { lat: 55.6761, lon: 12.5683 },

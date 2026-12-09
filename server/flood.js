@@ -33,13 +33,27 @@ const HEL_TERRAIN = 'https://kartta.hel.fi/3d/datasource-data/4383570b-33a3-4a9f
 // waters: the sea and lakes whose level the slider raises (flat surfaces); `at` is a point on the water, `normal`
 // the normal level in the terrain's own heights when known (else read from the terrain at `at`). All other
 // water (rivers, canals, ponds) comes from OpenStreetMap, each cell with its own surface height (rivers slope).
+// `absolute`: the terrain has absolute heights in the gauge's datum though it isn't the city's own (US: AWS
+// Terrarium is USGS 3DEP there, NAVD88; over water it holds bathymetry, so the surface can't be read from it).
+// `forecast`: where the water level is forecast; `events`: past levels worth replaying (from the gauge's own
+// archive), `rain`: past cloudbursts. `riversRise: false`: a storm-surge city, where the sea reaches up the rivers by
+// itself (through the connected flooding) but the rivers don't rise on their own.
 const SETUP = {
   helsinki: { box: [60.13, 24.84, 60.235, 25.08], terrain: HEL_TERRAIN, level: 15, tol: 1.2,
-    waters: [{ name: 'Gulf of Finland', at: [60.155, 24.965], normal: 0, gauge: 'fmi' }] },
+    waters: [{ name: 'Gulf of Finland', at: [60.155, 24.965], normal: 0, gauge: 'fmi', forecast: 'fmi',
+      events: [{ label: 'Storm, 9 Jan 2005', level: 1.69, at: '2005-01-09T09:00:00Z', note: 'the record at the Kaivopuisto gauge (FMI)' }] }] },
   tallinn: { waters: [{ name: 'Tallinn Bay', at: [59.47, 24.74], normal: 0, gauge: 'ee-pirita' }] },
-  copenhagen: { waters: [{ name: 'Øresund and the harbour', at: [55.69, 12.62], normal: 0, gauge: 'dmi' }] },
+  copenhagen: { waters: [{ name: 'Øresund and the harbour', at: [55.69, 12.62], normal: 0, gauge: 'dmi', forecast: 'dmi' }],
+    rain: [{ label: 'Cloudburst, 2 Jul 2011', mm: 135, note: '135.4 mm in a day at the Botanical Garden; the record' }] },
   stockholm: { waters: [{ name: 'Saltsjön (Baltic)', at: [59.322, 18.10], normal: 0, gauge: 'smhi' }, { name: 'Lake Mälaren', at: [59.322, 18.03] }] },
-  oslo: { waters: [{ name: 'Oslofjord', at: [59.895, 10.735], normal: 0, gauge: 'kartverket' }] },
+  oslo: { waters: [{ name: 'Oslofjord', at: [59.895, 10.735], normal: 0, gauge: 'kartverket', forecast: 'kartverket' }] },
+  boston: { absolute: true, riversRise: false, waters: [{ name: 'Boston Harbor', at: [42.352, -71.035], normal: 0, gauge: 'noaa:8443970', forecast: 'noaa:8443970',
+    events: [{ label: 'Average high tide', level: 1.45, note: 'mean higher high water at the NOAA Boston gauge' },
+      { label: 'Blizzard, 4 Jan 2018', level: 2.94, at: '2018-01-04T17:42:00Z', note: 'the record at the NOAA Boston gauge' }] }] },
+  newyork: { absolute: true, riversRise: false, waters: [{ name: 'New York Harbor', at: [40.685, -74.035], normal: 0, gauge: 'noaa:8518750', forecast: 'noaa:8518750',
+    events: [{ label: 'Average high tide', level: 0.70, note: 'mean higher high water at the Battery (NOAA)' },
+      { label: 'Hurricane Sandy, 29 Oct 2012', level: 3.44, at: '2012-10-30T01:24:00Z', note: 'the record at the Battery (NOAA)' }] }],
+    rain: [{ label: 'Ida, 1 Sep 2021', mm: 168, note: '6.63 in in six hours in Central Park' }] },
   tampere: { waters: [{ name: 'Näsijärvi', at: [61.515, 23.745], gauge: 'syke:2230' }, { name: 'Pyhäjärvi', at: [61.488, 23.715], gauge: 'syke:2232' }] },
   zurich: { waters: [{ name: 'Lake Zurich', at: [47.345, 8.548], gauge: 'ch:2209' }] },
   geneva: { waters: [{ name: 'Lake Geneva', at: [46.215, 6.165], gauge: 'ch:2028' }] },
@@ -212,8 +226,8 @@ function setupWaters() {
     const r = Math.floor(cell / NX), c = cell % NX, around = [];
     for (let dr = -3; dr <= 3; dr++) for (let dc = -3; dc <= 3; dc++) { const rr = r + dr, cc = c + dc; if (rr >= 0 && rr < NY && cc >= 0 && cc < NX) around.push(H[rr * NX + cc]); }
     // the surface: the normal level where the terrain has the same absolute heights (Helsinki: N2000 0), else the terrain over the water
-    const base = TERRAIN && w.normal != null ? w.normal : median(around);
-    waters.push({ name: w.name, cell, base, normal: w.normal ?? null, gauge: w.gauge ?? null, live: null });
+    const base = (TERRAIN || S.absolute) && w.normal != null ? w.normal : median(around);
+    waters.push({ name: w.name, cell, base, normal: w.normal ?? null, gauge: w.gauge ?? null, live: null, fc: w.forecast ?? null, forecast: null, events: w.events ?? [] });
   }
 }
 // Where the water is now: OpenStreetMap water areas (sea, lakes, rivers) and river / canal lines, from
@@ -327,6 +341,47 @@ const GAUGES = {
     return v ? { level: Number(v.Arvo) / 100, at: v.Aika, source: 'SYKE hydrology (N2000, daily)' } : null;
   },
 };
+GAUGES.noaa = async (id) => { // NOAA CO-OPS, 6-minute water level, metres NAVD88
+  const j = await json(`https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?station=${id}&product=water_level&datum=NAVD&units=metric&time_zone=gmt&format=json&date=latest&application=liveye`);
+  const v = j.data?.at(-1);
+  return v ? { level: Number(v.v), at: `${v.t.replace(' ', 'T')}:00Z`, source: `NOAA, ${j.metadata?.name ?? id} (NAVD88)` } : null;
+};
+// Forecasts of the water level, in the gauge's datum: hourly points over the next 2 days or so.
+const FORECASTS = {
+  fmi: async () => { // FMI sea level forecast for Kaivopuisto, cm N2000
+    const t = await text('https://opendata.fmi.fi/wfs?service=WFS&version=2.0.0&request=getFeature&storedquery_id=fmi::forecast::sealevel::point::simple&fmisid=132310&parameters=SeaLevelN2000');
+    const pts = [...t.matchAll(/<BsWfs:Time>([^<]+)<\/BsWfs:Time>[\s\S]*?<BsWfs:ParameterValue>([^<]+)</g)].map((m) => [m[1], Number(m[2]) / 100]);
+    return { source: 'FMI sea level forecast', note: 'wind, air pressure and tide', pts };
+  },
+  dmi: async () => { // DMI storm surge model (DKSS), deviation from mean sea level, m
+    const j = await json('https://opendataapi.dmi.dk/v1/forecastedr/collections/dkss_idw/position?coords=POINT(12.60%2055.69)&crs=crs84&parameter-name=sea-mean-deviation&f=CoverageJSON');
+    const t = j.domain?.axes?.t?.values ?? [], v = j.ranges?.['sea-mean-deviation']?.values ?? [];
+    return { source: 'DMI storm surge model (DKSS)', note: 'deviation from mean sea level', pts: t.map((x, i) => [x, Number(v[i])]) };
+  },
+  kartverket: async () => { // Kartverket's forecast (tide + weather effect), cm NN2000
+    const fmt = (x) => new Date(x).toISOString().slice(0, 16);
+    const t = await text(`https://vannstand.kartverket.no/tideapi.php?tide_request=locationdata&lat=59.908&lon=10.734&datatype=all&refcode=NN2000&fromtime=${fmt(Date.now())}&totime=${fmt(Date.now() + 54 * 3600e3)}&interval=60&lang=en&dst=0`);
+    const fc = /<data type="forecast"[\s\S]*?<\/data>/.exec(t)?.[0] ?? '';
+    return { source: 'Kartverket water level forecast', note: 'tide and weather', pts: [...fc.matchAll(/<waterlevel value="(-?[\d.]+)" time="([^"]+)"/g)].map((m) => [new Date(m[2]).toISOString(), Number(m[1]) / 100]) };
+  },
+  noaa: async (id) => { // NOAA tide predictions, hourly, metres NAVD88: the tide only, no storm surge
+    const j = await json(`https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?station=${id}&product=predictions&datum=NAVD&units=metric&time_zone=gmt&format=json&begin_date=${new Date(Date.now() - 3600e3).toISOString().slice(0, 13).replace(/-/g, '').replace('T', '%20')}:00&range=54&interval=h&application=liveye`);
+    return { source: 'NOAA tide predictions', note: 'astronomical tide only, no storm surge', pts: (j.predictions ?? []).map((x) => [`${x.t.replace(' ', 'T')}:00Z`, Number(x.v)]) };
+  },
+};
+async function refreshForecasts() {
+  for (const w of waters) {
+    if (!w.fc) continue;
+    try {
+      const [k, arg] = w.fc.split(':'), f = await FORECASTS[k](arg), now = Date.now();
+      const pts = f.pts.filter(([t, v]) => Number.isFinite(v) && Date.parse(t) >= now - 3600e3 && Date.parse(t) <= now + 50 * 3600e3);
+      if (!pts.length) { w.forecast = null; continue; }
+      const peak = pts.reduce((a, p) => (p[1] > a[1] ? p : a));
+      w.forecast = { source: f.source, note: f.note, at: new Date().toISOString(), points: pts.map(([t, v]) => [t, r2(v - (w.normal ?? 0))]),
+        peak: { at: peak[0], level: r2(peak[1]), rise: r2(peak[1] - (w.normal ?? 0)) } };
+    } catch (e) { console.warn('[flood] forecast', w.fc, e.message); }
+  }
+}
 let chLatest = { at: 0, rows: [] };
 GAUGES.ch = async (id) => { // BAFU hydrology via api.existenz.ch, m above sea level
   if (Date.now() - chLatest.at > 5 * 60_000) {
@@ -368,6 +423,9 @@ function buildWater() {
       for (const j of [c > 0 ? i - 1 : -1, c < NX - 1 ? i + 1 : -1, r > 0 ? i - NX : -1, r < NY - 1 ? i + NX : -1]) {
         if (j < 0 || owner[j] >= 0) continue;
         if (osm ? !waterMask[j] : !(H[j] <= lim)) continue;
+        // absolute heights (US): OSM water is one network, harbour to the ponds upstream; the sea only owns
+        // what lies near its level (the terrain holds bathymetry or the flattened surface over water)
+        if (osm && S.absolute && !(H[j] <= lim)) continue;
         owner[j] = k; q[tail++] = j;
       }
     }
@@ -379,7 +437,7 @@ function buildWater() {
     const r = (i / NX) | 0, c = i - r * NX;
     let m = Infinity;
     for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) { const rr = r + dr, cc = c + dc; if (rr >= 0 && rr < NY && cc >= 0 && cc < NX) m = Math.min(m, H[rr * NX + cc]); }
-    permanent[i] = 1; cell.push(i); surf.push(m); wi.push(waterMask[i] === 2 ? -2 : -1);
+    permanent[i] = 1; cell.push(i); surf.push(m); wi.push(waterMask[i] === 2 && S.riversRise !== false ? -2 : -1);
   }
   // Water the mask misses: harbour basins just outside a lake's or the sea's outline, a river's bed beside
   // its one-cell OSM line. Ground next to water that lies at or below that water's surface (+0.2 m) is
@@ -403,7 +461,7 @@ function buildWater() {
 // stretch of the river, and a lake's level never runs down the river that drains it.
 const seaCache = new Map();
 function seaScenario(rise) {
-  const key = `v3|${rise.toFixed(1)}`;
+  const key = `v4|${rise.toFixed(1)}`;
   if (seaCache.has(key)) return seaCache.get(key);
   // a water spreads only over ground between its normal surface and the raised level: ground lower than
   // its surface (downhill of a stream, below a pond on a hill) is drained by it, not flooded from it
@@ -422,7 +480,9 @@ function seaScenario(rise) {
     }
   }
   const depth = new Float32Array(N);
-  for (let i = 0; i < N; i++) if (!permanent[i] && !Number.isNaN(lv[i])) depth[i] = Math.max(0, lv[i] - H[i]);
+  // water above the source's normal surface only: ground a little below a pond's or the sea's surface (wet
+  // already, or a terrain artefact) counts only for what the scenario adds, not as flooded at rise 0
+  for (let i = 0; i < N; i++) if (!permanent[i] && !Number.isNaN(lv[i])) depth[i] = Math.max(0, lv[i] - Math.max(H[i], sf[i]));
   const res = { kind: 'sea', rise, depth, levels: waters.map((w) => ({ name: w.name, rise_now_m: r2(nowRise(w)) })) };
   if (seaCache.size > 60) seaCache.delete(seaCache.keys().next().value);
   seaCache.set(key, res);
@@ -544,9 +604,10 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export function floodInfo() {
   return {
     ready: ready(), box: { south: S0, west: W0, north: N0, east: E0 }, cell: CELL, nx: NX, ny: NY,
-    source: TERRAIN ? (CITY.id === 'helsinki' ? 'City of Helsinki terrain model (N2000)' : 'swisstopo terrain (swissALTI3D)') : 'AWS Terrain Tiles (mixed global sources)',
-    quality: TERRAIN ? 'bare ground from the city / national terrain model' : 'coarse: a global elevation mosaic that may include buildings and trees; heights relative to each water',
-    waters: waters.map((w) => ({ name: w.name, now: r2(nowRise(w)), live: w.live })), gauges: gaugeInfo, rivers: riverNames,
+    source: TERRAIN ? (CITY.id === 'helsinki' ? 'City of Helsinki terrain model (N2000)' : 'swisstopo terrain (swissALTI3D)') : S.absolute ? 'AWS Terrain Tiles (USGS 3DEP, NAVD88)' : 'AWS Terrain Tiles (mixed global sources)',
+    quality: TERRAIN ? 'bare ground from the city / national terrain model' : S.absolute ? 'USGS bare-earth elevation at ~10 m, resampled; levels relative to NAVD88 (about mean sea level)' : 'coarse: a global elevation mosaic that may include buildings and trees; heights relative to each water',
+    waters: waters.map((w) => ({ name: w.name, normal: w.normal, now: r2(nowRise(w)), live: w.live, forecast: w.forecast, events: w.events })),
+    rain_events: S.rain ?? [], gauges: gaugeInfo, rivers: riverNames,
   };
 }
 function scenario(q) {
@@ -621,6 +682,8 @@ export function startFlood() {
       buildWater();
       await refreshGauges();
       setInterval(() => refreshGauges().catch(() => {}), 10 * 60_000).unref();
+      await refreshForecasts();
+      setInterval(() => refreshForecasts().catch(() => {}), 60 * 60_000).unref();
       setTimeout(() => { try { buildBluespot(); } catch (e) { console.warn('[flood] bluespot', e.message); } }, 1000);
     } catch (e) {
       console.warn('[flood]', e.message, '(retry in 10 min)');

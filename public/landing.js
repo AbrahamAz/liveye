@@ -25,9 +25,10 @@ scene.postProcessStages.fxaa.enabled = true;
 
 // Globe off-centre: right of the title on wide screens, below it on phones. The view is turned by the angle
 // that puts the globe's centre at that fraction of the screen.
-// Opening view: close over Europe (the globe runs off the screen edges), the Nordic cities upper centre.
+// Opening view: over western Europe, far enough out that the US east coast (Boston, New York) shows on the
+// globe's left limb and the Nordic cities upper right.
 function frame() {
-  camera.setView({ destination: Cartesian3.fromDegrees(PHONE ? 16 : 20, PHONE ? 46 : 51, PHONE ? 1.9e7 : 1.1e7), orientation: { heading: 0, pitch: -CMath.PI_OVER_TWO, roll: 0 } });
+  camera.setView({ destination: Cartesian3.fromDegrees(PHONE ? -8 : -4, PHONE ? 44 : 50, PHONE ? 2.2e7 : 1.3e7), orientation: { heading: 0, pitch: -CMath.PI_OVER_TWO, roll: 0 } });
   const half = camera.frustum.fov / 2; // horizontal when the screen is wider than tall, else vertical
   if (PHONE) camera.lookUp(Math.atan(2 * 0.2 * Math.tan(half)));
   else camera.lookLeft(Math.atan(2 * 0.19 * Math.tan(half)));
@@ -65,7 +66,7 @@ const labels = scene.primitives.add(new Cesium.LabelCollection({ scene }));
 
 let cities = [];
 const LABEL_SIDE = { helsinki: 'ne', tallinn: 'se', tampere: 'nw', stockholm: 'n', oslo: 'w', copenhagen: 'sw',
-  zurich: 'ne', basel: 'nw', bern: 'e', lausanne: 'se', geneva: 'sw' };
+  zurich: 'ne', basel: 'nw', bern: 'e', lausanne: 'se', geneva: 'sw', boston: 'ne', newyork: 'sw' };
 // Cities in a region (Switzerland: five within 200 km) share one label from afar; their own labels appear
 // once the camera is closer than REGION_NEAR, and clicking the region flies there.
 const REGION_NEAR = 2.2e6;

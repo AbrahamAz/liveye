@@ -441,12 +441,15 @@ function updateClouds() {
         slice: 0.3 + rnd(i, 6) * 0.12, brightness: 1 }),
     });
   }
-  while (clouds.items.length > want) c.remove(clouds.items.pop().cloud);
+  // never removed, only hidden: CloudCollection.remove leaves holes its next update trips over ("setting
+  // '_dirty'"), which stopped the render loop when the sky cleared (seen in Boston at 2 % cloud)
+  clouds.items.forEach((it, k) => { it.cloud.show = k < want; });
   const grey = CMath.clamp(1 - S.overcast * 0.15 - (S.rain + S.snow) * 0.25, 0.6, 1);
   const spread = 1 + 0.9 * S.overcast ** 2; // a heavy overcast merges into a deck
   const bright = (0.12 + 0.88 * S.day) * grey;
   const tint = S.real ? Color.fromCartesian4(new Cartesian4(1, 0.97 - (1 - S.day) * 0.1, 0.95 - (1 - S.day) * 0.15, 1)) : Color.fromCssColorString('#9fb6bb');
   for (const it of clouds.items) {
+    if (!it.cloud.show) continue;
     it.cloud.brightness = S.real ? bright : 0.35;
     it.cloud.color = tint;
     it.cloud.scale = new Cartesian2(it.w * spread, it.h * Math.sqrt(spread));

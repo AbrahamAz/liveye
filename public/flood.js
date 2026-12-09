@@ -12,8 +12,14 @@ const n2 = (v) => (v == null ? '—' : v.toLocaleString('en-GB', { maximumFracti
 /* ---------- official hazard maps (keyless WMS / WMTS) ---------- */
 const SYKE = 'https://paikkatiedot.ymparisto.fi/geoserver/wms';
 const CH = (layer) => ({ wmts: `https://wmts.geo.admin.ch/1.0.0/${layer}/default/current/3857/{z}/{x}/{y}.png`, credit: 'Flood maps © BAFU / geo.admin.ch' });
+const SLR = (ft) => ({ wmts: `https://coast.noaa.gov/arcgis/rest/services/dc_slr/slr_${ft}ft/MapServer/tile/{z}/{y}/{x}`, maxLevel: 16, credit: 'Sea level rise maps © NOAA Office for Coastal Management' });
 const MCF = 'https://gis-tjanster.mcf.se/arcgis/services/Oversvamningskarteringar/hotkartor_2026/MapServer/WMSServer';
 const OFFICIAL = {
+  'United States': [
+    { label: 'Sea level rise +1 ft (NOAA)', ...SLR(1), legend: 'land under water at high tide (MHHW) with the sea 1 ft (0.3 m) higher; deeper water darker' },
+    { label: 'Sea level rise +3 ft (NOAA)', ...SLR(3), legend: 'land under water at high tide (MHHW) with the sea 3 ft (0.9 m) higher' },
+    { label: 'Sea level rise +6 ft (NOAA)', ...SLR(6), legend: 'land under water at high tide (MHHW) with the sea 6 ft (1.8 m) higher' },
+  ],
   Finland: {
     helsinki: [
       { label: 'Flood zones: sea (SYKE)', wms: SYKE, layers: 'tulva_perus_peittama:tulvanpeittama_meritulva', legend: 'red 1-in-20 years · salmon 1-in-100 · pale 1-in-1000 (light blue: the sea itself)', credit: 'Flood hazard maps © SYKE' },
@@ -75,6 +81,23 @@ async function draw() {
 }
 const later = () => { clearTimeout(sim.timer); sim.timer = setTimeout(draw, 250); };
 
+// the next ~2 days of the forecast, as a line over "normal" (0) with the peak marked
+const sign = (v) => `${v >= 0 ? '+' : ''}${n2(v)}`;
+function forecastHtml(w) {
+  const f = w.forecast;
+  if (!f?.points?.length) return '';
+  const W = 260, Hh = 46, t0 = Date.parse(f.points[0][0]), t1 = Date.parse(f.points.at(-1)[0]);
+  const vs = f.points.map((p) => p[1]), lo = Math.min(0, ...vs), hi = Math.max(0.1, ...vs);
+  const x = (t) => ((Date.parse(t) - t0) / Math.max(1, t1 - t0)) * (W - 4) + 2, y = (v) => Hh - 4 - ((v - lo) / (hi - lo)) * (Hh - 10);
+  const line = f.points.map((p) => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(' ');
+  const pk = f.peak, nowX = x(new Date().toISOString());
+  return `<div class="fl-fc"><div>Forecast peak <b>${sign(pk.rise)} m</b> ${esc(when(pk.at))} <span class="muted">(${esc(f.source)}: ${esc(f.note)})</span>
+      ${pk.rise > 0 ? `<button class="fl-btn" data-rise="${pk.rise}">Peak</button>` : ''}</div>
+    <svg class="fl-spark" viewBox="0 0 ${W} ${Hh}" width="100%" height="${Hh}" role="img" aria-label="Water level forecast for ${esc(w.name)}, next two days">
+      <line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" class="fl-zero"/>${nowX > 2 && nowX < W ? `<line x1="${nowX}" x2="${nowX}" y1="0" y2="${Hh}" class="fl-nowline"/>` : ''}
+      <polyline points="${line}" class="fl-line"/><circle cx="${x(pk.at)}" cy="${y(pk.rise)}" r="3" class="fl-peak"/>
+    </svg></div>`;
+}
 function panel() {
   const i = sim.info;
   $('info').hidden = false;
@@ -86,13 +109,17 @@ function panel() {
       <label>Water level <b id="fl-rise">+${sim.rise.toFixed(1)} m</b> above normal</label>
       <input type="range" id="fl-rise-in" min="0" max="5" step="0.1" value="${sim.rise}" aria-label="Water level above normal, metres">
       ${nows.map((w) => `<div class="fl-now">${esc(w.name)}: ${w.now != null ? `<b>${w.now >= 0 ? '+' : ''}${n2(w.now)} m</b> now` : `<b>${n2(w.live.level)} m</b>`} <span class="muted">(${esc(w.live.source)}, ${esc(when(w.live.at))})</span>${w.now != null ? ` <button class="fl-btn" data-now="${w.now}">Now</button>` : ''}</div>`).join('')}
+      ${i.waters.map(forecastHtml).join('')}
       ${(i.gauges ?? []).map((g) => `<div class="fl-now">${esc(g.name)}: <b>${n2(g.live.level)} m</b> <span class="muted">(${esc(g.live.source)}, ${esc(when(g.live.at))})</span></div>`).join('')}
       <div class="fl-presets">${[0.5, 1, 2, 3].map((v) => `<button class="fl-btn" data-rise="${v}">+${v} m</button>`).join('')}</div>
+      ${i.waters.some((w) => w.events?.length) ? `<div class="fl-presets fl-events">${i.waters.flatMap((w) => (w.events ?? []).map((e) =>
+    `<button class="fl-btn" data-rise="${e.level - (w.normal ?? 0)}" title="${esc(e.note ?? '')}">${esc(e.label)} · ${sign(e.level)} m</button>`)).join('')}</div>` : ''}
     </div>
     <div class="fl-ctl" ${sim.mode === 'rain' ? '' : 'hidden'}>
       <label>Rain <b id="fl-rain">${sim.rain} mm</b> falling at once</label>
       <input type="range" id="fl-rain-in" min="10" max="200" step="5" value="${sim.rain}" aria-label="Rainfall, millimetres">
       <div class="fl-presets">${[[30, 'heavy'], [60, 'cloudburst'], [100, '100-year'], [150, 'extreme']].map(([v, t]) => `<button class="fl-btn" data-rain="${v}">${v} mm · ${t}</button>`).join('')}</div>
+      ${(i.rain_events ?? []).length ? `<div class="fl-presets fl-events">${i.rain_events.map((e) => `<button class="fl-btn" data-rain="${e.mm}" title="${esc(e.note ?? '')}">${esc(e.label)} · ${e.mm} mm</button>`).join('')}</div>` : ''}
     </div>
     <div id="fl-impact" class="fl-impact muted">Computing…</div>
     <p class="muted fl-note">${sim.mode === 'sea'

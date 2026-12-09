@@ -171,13 +171,19 @@ function place() {
   mark('transit', true, out.size);
 }
 
-/* ---------- real GPS where a city has an open feed (Tampere: ITS Factory) ---------- */
-// The feed gives each bus and tram's position, bearing, speed and delay, but no GTFS trip id. Each GPS vehicle
-// takes over the predicted vehicle of the same line nearest to it (within 2 km), inheriting its trip (so the
-// card shows the trip's stops and route line) and its track (the position is projected onto it, so 3D models
-// follow the rails). Predicted buses and trams left over are dropped: with GPS, a vehicle not reporting is
-// more likely not running than missing. Trains come from Digitraffic in Finland, so Transitous's are dropped.
+/* ---------- real GPS where a city has an open feed (Tampere: ITS Factory; Boston: MBTA) ---------- */
+// Each GPS vehicle takes over its predicted vehicle: the same trip where the feed names it (MBTA), else the
+// nearest of the same line within 2 km (ITS Factory has no GTFS trip id). It inherits the trip (so the card
+// shows the trip's stops and route line), its delay if the feed has none, and its track (the position is
+// projected onto it, so 3D models follow the rails). Predicted vehicles the feed covers but that it didn't
+// report are dropped: with GPS, a vehicle not reporting is more likely not running than missing.
+// Tampere: buses, trams and (from Digitraffic) trains; Boston: every MBTA trip, not Amtrak or coaches.
 const gps = { list: null, at: 0, source: null };
+const GPS = {
+  itsfactory: { source: 'ITS Factory', every: 5000, covers: (v) => v.mode === 'bus' || v.mode === 'tram' || v.mode === 'train' },
+  mbta: { source: 'MBTA', every: 10_000, covers: (v) => v.id.includes('_us-ma-MBTA_'), tripOf: (id) => id.split('_us-ma-MBTA_')[1] },
+};
+let CITY_GPS = null;
 const tramRoutes = new Set(); // lines seen running as trams, for GPS vehicles not matched to a trip
 const isoSecs = (d) => { // SIRI duration "-P0Y0M0DT0H1M51.000S" → seconds
   const m = /^(-)?P(?:\d+Y)?(?:\d+M)?(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?$/.exec(d ?? '');
@@ -197,6 +203,29 @@ async function loadItsFactory() {
   gps.source = 'ITS Factory';
   mark('gps', true, gps.list.length);
 }
+// MBTA V3 API without a key: 20 requests a minute per IP, so every 10 s, plus the routes once a day.
+const MBTA = 'https://api-v3.mbta.com';
+const MBTA_MODE = { 0: 'tram', 1: 'metro', 2: 'train', 3: 'bus', 4: 'ferry' };
+let mbtaRoutes = null, mbtaRoutesAt = 0;
+async function loadMbta() {
+  if (!mbtaRoutes || Date.now() - mbtaRoutesAt > 86400e3) {
+    const r = await fetch(`${MBTA}/routes?fields[route]=type,short_name,long_name,color`, { headers: UA, signal: AbortSignal.timeout(20_000) });
+    if (!r.ok) throw new Error(`${r.status} MBTA routes`);
+    mbtaRoutes = new Map((await r.json()).data.map((x) => [x.id, { name: x.attributes.short_name || x.attributes.long_name, mode: MBTA_MODE[x.attributes.type] ?? 'bus', color: x.attributes.color ? `#${x.attributes.color}` : null }]));
+    mbtaRoutesAt = Date.now();
+  }
+  const r = await fetch(`${MBTA}/vehicles?fields[vehicle]=latitude,longitude,bearing,speed,updated_at,label`, { headers: UA, signal: AbortSignal.timeout(15_000) });
+  if (!r.ok) throw new Error(`${r.status} MBTA`);
+  const b = CITIES.boston.bbox;
+  gps.list = (await r.json()).data.map((v) => {
+    const a = v.attributes, route = v.relationships?.route?.data?.id, rt = mbtaRoutes.get(route);
+    return { id: v.id, label: a.label, route: rt?.name ?? route, mode: rt?.mode, color: rt?.color, trip: v.relationships?.trip?.data?.id ?? null,
+      lat: a.latitude, lon: a.longitude, hdg: a.bearing, spd: a.speed, delay: null, t: Date.parse(a.updated_at) || Date.now() };
+  }).filter((v) => Number.isFinite(v.lat) && v.lat >= b.minLat && v.lat <= b.maxLat && v.lon >= b.minLon && v.lon <= b.maxLon);
+  gps.at = Date.now();
+  gps.source = 'MBTA';
+  mark('gps', true, gps.list.length);
+}
 function project(tr, lat, lon) { // nearest point on a track → metres along it, and the distance off it
   let best = { off: null, d: Infinity };
   const p = [lat, lon];
@@ -210,21 +239,26 @@ function project(tr, lat, lon) { // nearest point on a track → metres along it
   return best;
 }
 function mergeGps(out, tripsNow) {
-  const byRoute = new Map();
-  for (const v of out.values()) if (v.mode === 'bus' || v.mode === 'tram') (byRoute.get(v.route) ?? byRoute.set(v.route, []).get(v.route)).push(v);
+  const P = GPS[CITY_GPS], byRoute = new Map(), byTrip = new Map();
+  for (const v of out.values()) {
+    if (!P.covers(v)) continue;
+    if (P.tripOf) byTrip.set(P.tripOf(v.id), v);
+    if (v.mode !== 'train' || !P.tripOf) (byRoute.get(v.route) ?? byRoute.set(v.route, []).get(v.route)).push(v);
+  }
   const taken = new Set(), now = Date.now();
-  for (const [k, v] of out) if (v.mode === 'bus' || v.mode === 'tram' || v.mode === 'train') out.delete(k);
+  for (const [k, v] of out) if (P.covers(v)) out.delete(k);
   for (const g of gps.list) {
-    let m = null, md = 2000;
-    for (const v of byRoute.get(g.route) ?? []) { const d = dist([g.lat, g.lon], [v.lat, v.lon]); if (d < md && !taken.has(v.id)) { m = v; md = d; } }
+    let m = g.trip ? byTrip.get(g.trip) ?? null : null, md = 2000;
+    if (m && taken.has(m.id)) m = null;
+    if (!m) for (const v of byRoute.get(g.route) ?? []) { const d = dist([g.lat, g.lon], [v.lat, v.lon]); if (d < md && !taken.has(v.id)) { m = v; md = d; } }
     if (m) taken.add(m.id);
     const tr = m ? tracks.get(m.id) : null;
     const pr = tr?.pts?.length > 1 ? project(tr, g.lat, g.lon) : null;
     const id = `gps:${g.id}`, prev = state.hsl.get(id);
     out.set(id, {
-      id, mode: m?.mode ?? (tramRoutes.has(g.route) ? 'tram' : 'bus'), route: g.route, color: m?.color ?? null, dest: m?.dest ?? null, next: m?.next ?? null,
+      id, mode: m?.mode ?? g.mode ?? (tramRoutes.has(g.route) ? 'tram' : 'bus'), route: m?.route ?? g.route, color: m?.color ?? g.color ?? null, dest: m?.dest ?? null, next: m?.next ?? null,
       sn: pr && pr.d < 40 ? [tr.idx, Math.round(pr.off)] : null,
-      lat: g.lat, lon: g.lon, hdg: g.hdg ?? m?.hdg ?? 0, spd: g.spd, delay: g.delay,
+      lat: g.lat, lon: g.lon, hdg: g.hdg ?? m?.hdg ?? 0, spd: g.spd ?? m?.spd ?? null, delay: g.delay ?? m?.delay ?? null,
       trip: m && tripsNow.has(m.id) ? m.id : null, gps: gps.source, predicted: false, realtime: true,
       t: prev && prev.lat === g.lat && prev.lon === g.lon ? prev.t : g.t, seen: now,
     });
@@ -232,7 +266,9 @@ function mergeGps(out, tripsNow) {
 }
 
 export function startTransitous(city) {
-  if (city.gps === 'itsfactory') poll('gps', 5000, loadItsFactory); // ~15 kB gzipped a call
+  CITY_GPS = city.gps ?? null;
+  if (city.gps === 'itsfactory') poll('gps', GPS.itsfactory.every, loadItsFactory); // ~15 kB gzipped a call
+  if (city.gps === 'mbta') poll('gps', GPS.mbta.every, loadMbta);
   // every 45 s (a volunteer-run service; ten cities share it, so their first requests are spread out rather
   // than all at start-up, which Transitous answers with 429): the ±3 min window always covers the gap
   const slot = Math.max(0, Object.keys(CITIES).indexOf(city.id));
