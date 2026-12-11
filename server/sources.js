@@ -1,3 +1,4 @@
+import { measuredSnowNearCentre } from './snow.js';
 import mqtt from 'mqtt';
 import { BBOX, DIGITRAFFIC_USER, HFP_STALE_MS, POLL, SOURCES } from './config.js';
 import { CITIES, CITY } from './cities.js';
@@ -236,6 +237,10 @@ export function startPollers() {
 
   poll('weather', POLL.weather, async () => {
     const data = await getJSON(SOURCES.weather);
+    // the model's snow depth is often far off (Helsinki 2026-12-11: 4 cm modelled, 19 cm measured): use the
+    // nearest measuring station where there is one (server/snow.js); the 3D scene's snow cover follows it too
+    const st = await measuredSnowNearCentre().catch(() => null);
+    if (st) Object.assign(data.current, { snow_depth_model: data.current.snow_depth, snow_depth: st.cm / 100, snow_station: `${st.name} (${st.source})` });
     state.weather = data.current;
     hooks.weather?.(data.current);
     mark('weather', true, 1);

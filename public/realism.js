@@ -111,7 +111,7 @@ function updateSky() {
   const deep = lerp3([0.05, 0.15, 0.2], [0.08, 0.13, 0.14], S.overcast).map((v) => v * (0.25 + 0.75 * S.day));
   S.deepCol = new Cartesian3(...deep);
   S.lightCol = Color.fromCartesian4(new Cartesian4(...lerp3([1, 0.98, 0.95], [1, 0.72, 0.5], lowSun), 1));
-  if (S.real) applyRealLight();
+  if (S.real) applyRealLight(); else applySunlight();
   updateUniforms();
   updateClouds();
 }
@@ -245,6 +245,44 @@ function applyRealLight() {
   if (scene.moon) scene.moon.show = S.overcast < 0.8;
   scene.globe.showGroundAtmosphere = true;
   viewer.clock.currentTime = Cesium.JulianDate.fromDate(new Date(simTime())); // Cesium's sky follows the same clock
+  setShadows(up && S.sunEl > SUN_UP);
+}
+
+/* ---------------- Sunlight (every vision mode) ---------------- */
+// The real sun for the current (or replayed) time lights the city while it's above the horizon, with real
+// shadows on desktops (long and low in a Nordic December: Helsinki's noon sun is ~6° up). Weaker light and
+// paler shadows under cloud. Once the sun is down the fixed studio light comes back so the city stays legible.
+// Real mode always uses the real sun; this layer adds its shadows there too.
+const sunlight = { on: false, li: null };
+const SUN_UP = CMath.toRadians(0.5);
+function setShadows(on) {
+  const want = on && sunlight.on && !PHONE;
+  if (viewer.shadows !== want) viewer.shadows = want;
+  if (!want) return;
+  const sm = scene.shadowMap;
+  sm.maximumDistance = 6000; sm.size = 2048; sm.softShadows = true;
+  sm.darkness = CMath.clamp(0.3 + 0.55 * S.overcast, 0.3, 0.85); // higher = paler; overcast light is diffuse
+}
+function applySunlight() {
+  if (S.real) return;
+  const up = sunlight.on && S.sunEl > SUN_UP;
+  if (up) {
+    // a floor under the intensity: the basemap palette was tuned for the 2.4 studio light, and a grazing
+    // winter sun alone would leave every façade facing away from it black
+    scene.light = new Cesium.DirectionalLight({ direction: Cartesian3.negate(S.sunWC, new Cartesian3()), color: S.lightCol,
+      intensity: 1.3 + 1.4 * S.sunAmt });
+    viewer.clock.currentTime = Cesium.JulianDate.fromDate(new Date(simTime())); // Cesium's sun disc in the same place
+  } else if (scene.light !== studioLight) scene.light = studioLight;
+  setShadows(up);
+  if (sunlight.li) {
+    const n = sunlight.li.querySelector('.n'), deg = Math.round(CMath.toDegrees(S.sunEl));
+    if (n) n.textContent = S.sunEl > SUN_UP ? `sun ${deg}° up` : 'sun down';
+  }
+}
+function setSunlight(on) {
+  sunlight.on = on;
+  sunlight.li?.classList.toggle('off', !on);
+  if (S.real) applyRealLight(); else applySunlight();
 }
 
 function setReal(on) {
@@ -265,7 +303,7 @@ function setReal(on) {
     if (base) base.show = true;
     if (window.texturedBuildings) window.texturedBuildings.show = false;
     if (window.buildings) window.buildings.show = true;
-    scene.light = studioLight;
+    applySunlight();
     scene.skyBox.show = true;
     if (scene.sun) scene.sun.show = true;
     scene.skyAtmosphere.saturationShift = scene.skyAtmosphere.brightnessShift = 0;
@@ -589,6 +627,8 @@ const waitList = setInterval(() => {
   }
   clouds.li = row('Clouds', '#cfd8de', 'live', () => setClouds(!clouds.on));
   fx.li = row('Rain, snow & haze', '#9cc3e6', 'live', () => setFx(!fx.on));
+  sunlight.li = row('Sunlight', '#ffd27a', '', () => setSunlight(!sunlight.on));
+  applySunlight();
 }, 300);
 
 updateSky();

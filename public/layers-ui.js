@@ -12,7 +12,7 @@ const GROUPS = [
   { key: 'cams', label: 'Cameras', match: /^(Road cameras|Live video|Street photos)/ },
   { key: 'city', label: 'City', match: /^(Events|Local news|Wildlife|Sights & museums|Food & nightlife|Hotels|Tourist coach stops|City feedback)/ },
   { key: 'health', label: 'Health', match: /^(Hospitals & emergency|Health stations)/ },
-  { key: 'weather', label: 'Weather', match: /^(Lightning|Rain radar|Clouds|Rain, snow|Slip warnings)/ },
+  { key: 'weather', label: 'Weather', match: /^(Lightning|Rain radar|Clouds|Rain, snow|Snow cover|Sunlight|Slip warnings)/ },
   { key: 'streets', label: 'Streets & parking', match: /^(Road maintenance|Road works & incidents|Parking occupancy)/ },
   { key: 'flood', label: 'Flood', match: /^(Flood simulator|Flood zones|Flood areas|Surface runoff|Sea level, |Sea level rise |Mälaren, |Cloudburst, |Storm surge|River flood|Näsijärvi emergency|Pyhäjärvi emergency|Sea flood 2100)/ },
   { key: 'context', label: 'Noise, people & flood risk', match: /^(Traffic noise|Population|Sea flood)/ },
@@ -25,7 +25,7 @@ const GROUPS = [
 // A calm first view: core movement only. Everything else is one click away
 // (trees and the animated sea are heavy and busy, so they start off too).
 // Works & underground and air quality start off as well.
-const DEFAULT_ON = /^(Incidents|Missing departures|Metro|Tram|Commuter train|Ferry \(HSL\)|Ships|Aircraft|Lightning|Bridges|Clouds|Rain, snow|Live video|Local news|Stops|Slip warnings|Buildings)/;
+const DEFAULT_ON = /^(Incidents|Missing departures|Metro|Tram|Commuter train|Ferry \(HSL\)|Ships|Aircraft|Lightning|Bridges|Clouds|Rain, snow|Sunlight|Live video|Local news|Stops|Slip warnings|Buildings)/;
 // Tallinn has ~400 buses in the whole feed (Helsinki ~1,500): light enough to start on there.
 const CITY_ON = window.CITY && window.CITY.id !== 'helsinki' ? /^(Bus|Trains$|SBB|Ferry$)/ : null;
 // Groups that start unfolded; every other group starts folded (the viewer's own fold/unfold is remembered).

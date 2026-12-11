@@ -657,7 +657,7 @@ function renderWeather(w) {
       <span>Wind <b>${w.wind_speed_10m.toFixed(1)} m/s</b></span><span>Dir <b>${w.wind_direction_10m}°</b></span>
       <span>Humidity <b>${w.relative_humidity_2m}%</b></span><span>Cloud <b>${w.cloud_cover}%</b></span>
       <span>Precip <b>${w.precipitation} mm</b></span><span>${w.time.slice(11)}</span>
-      ${w.visibility != null ? `<span>Visibility <b>${w.visibility >= 10000 ? Math.round(w.visibility / 1000) : (w.visibility / 1000).toFixed(1)} km</b></span>` : ''}${w.snow_depth != null ? `<span>Snow <b>${Math.round(w.snow_depth * 100)} cm</b></span>` : ''}
+      ${w.visibility != null ? `<span>Visibility <b>${w.visibility >= 10000 ? Math.round(w.visibility / 1000) : (w.visibility / 1000).toFixed(1)} km</b></span>` : ''}${w.snow_depth != null ? `<span${w.snow_station ? ` title="Measured at ${esc(w.snow_station)}; the weather model says ${Math.round((w.snow_depth_model ?? 0) * 100)} cm"` : ' title="Weather model (no measuring station nearby)"'}>Snow <b>${Math.round(w.snow_depth * 100)} cm</b></span>` : ''}
     </div>`;
 }
 

@@ -63,6 +63,7 @@ const SOURCES = [
   ['Weather', [
     ['Weather, clouds, rain and snow', 'Open-Meteo', 'https://open-meteo.com/', '10 min'],
     ['Rain radar, lightning', 'Finnish Meteorological Institute (FMI)', 'https://en.ilmatieteenlaitos.fi/open-data', '5 min'],
+    ['Snow cover', 'FMI snow-depth stations + Open-Meteo model grid', 'https://en.ilmatieteenlaitos.fi/open-data', '10 min / 30 min', 'model corrected by the stations'],
     ['Pedestrian slip warnings', 'Liukasbotti (city / FMI warnings)', 'https://www.liukasbotti.fi/', '30 min'],
   ]],
   ['Flood', [
@@ -121,6 +122,8 @@ function citySources(c) {
         ['Road works & incidents', 'Fintraffic traffic messages (Digitraffic)', 'https://www.digitraffic.fi/en/road-traffic/', '5 min', 'in Finnish']] : []),
       ...(window.CITY?.country === 'Sweden' ? [['Road cameras', 'Trafikverket', 'https://data.trafikverket.se/', '10 min', 'latest still per camera'],
         ['Road works & incidents', 'Trafikverket', 'https://data.trafikverket.se/', '5 min']] : []),
+      ((st) => ['Snow cover', st ? `${st[0]} snow-depth stations + Open-Meteo model grid` : c.country === 'United States' ? 'NOAA NOHRSC snow analysis + Open-Meteo' : 'Open-Meteo model grid', st ? st[1] : c.country === 'United States' ? 'https://www.nohrsc.noaa.gov/nsa/' : 'https://open-meteo.com/', st ? st[2] : '30 min', st ? 'model corrected by the stations' : 'model only'])(
+        { Finland: ['FMI', 'https://en.ilmatieteenlaitos.fi/open-data', '10 min'], Sweden: ['SMHI', 'https://www.smhi.se/data', 'daily'], Denmark: ['DMI', 'https://opendatadocs.dmi.govcloud.dk/', 'daily'], Switzerland: ['MeteoSwiss', 'https://www.meteoswiss.admin.ch/', 'daily'] }[c.country]),
       ...(tln ? [] : [['Air quality (modelled)', 'Open-Meteo air quality (CAMS Europe)', 'https://open-meteo.com/en/docs/air-quality-api', 'hourly', 'model, ~10 km grid']]),
     ]],
     ['Flood', [
